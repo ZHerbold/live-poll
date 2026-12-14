@@ -18,13 +18,15 @@ ITS 252 Web Development, Final Project 2. The host runs a multiple-choice quiz o
 | One vote per student per question | Primary key `(session_id, question_id, participant_id)` on `responses`, plus an RLS rule that only the current question of a live session accepts votes |
 | Past sessions and results are saved | Host home lists every session; ended sessions open as a results page |
 
-Stretch goals, added after the core was done (migration `002_timers_points.sql`):
+Stretch goals, added after the core was done (all four from the assignment):
 
 | Feature | How it works |
 | --- | --- |
 | **Timer** per question (10–60 s or none) | Countdown on the projector and every phone, synced to the database clock (`src/lib/use-countdown.ts`). The database refuses votes after the limit plus 2 seconds of grace. |
 | **Correct answers and points** | The builder marks the right choice, or none for an opinion poll. When time runs out, everyone has voted, or the host clicks **Show answer**, the right bar gets a ✓ and each phone shows "Correct!" or the answer. A right answer earns 500–1000 points, more for answering fast; it's a flat 1000 with no timer. |
 | **Podium** at the end | `leaderboard()` RPC; `src/components/Podium.tsx` shows 1st to 3rd on steps, then everyone else in order. Each phone shows its own place. |
+| **Export results as CSV** | **Download results (CSV)** on a finished session: one row per answer, with whether it was right, seconds to answer, final score and place (`src/lib/csv.ts`). Cells starting with `= + - @` are escaped so a nickname can't run as a spreadsheet formula. |
+| **Open answers and a word cloud** (migration `003_open_answers.sql`) | A question can be **Open answer**: students type up to 40 characters and the projector shows a live word cloud (`src/components/WordCloud.tsx`), with answers grouped ignoring case and spacing. Open answers aren't scored. |
 
 Choice colors match between the projector bars and the students' buttons.
 
@@ -33,11 +35,11 @@ Choice colors match between the projector bars and the students' buttons.
 | Table | Key fields | Notes |
 | --- | --- | --- |
 | `quizzes` | id, owner_id, title | `owner_id` is a Supabase Auth user (the same accounts as Corkboard). |
-| `questions` | id, quiz_id, prompt, choices (text[]), position, time_limit | 2 to 6 choices; time limit in seconds, or null for none. Locked once the quiz has been run, so saved results stay accurate. |
+| `questions` | id, quiz_id, prompt, kind, choices (text[]), position, time_limit | `kind` is `choice` (2 to 6 choices) or `open` (no choices); time limit in seconds, or null for none. Locked once the quiz has been run, so saved results stay accurate. |
 | `answer_keys` | question_id, correct | The right choice. Its own table, so phones can't read it while voting. No row = opinion poll, no points. |
 | `poll_sessions` | id, quiz_id, host_id, code, status (lobby/live/ended), current_question_id, question_started_at, revealed, ended_at | Students subscribe to this row to follow the host. `revealed` = the answer is showing and voting is closed. |
 | `participants` | session_id, user_id, nickname | `user_id` is the student's anonymous sign-in. Nicknames are unique per session. |
-| `responses` | session_id, question_id, participant_id, choice, created_at, elapsed_ms | Primary key = one vote per student per question. A trigger stamps the time from the database clock, for points. |
+| `responses` | session_id, question_id, participant_id, choice, answer, created_at, elapsed_ms | Primary key = one vote per student per question. A choice question takes `choice`; an open question takes `answer` (trimmed by the server, 40 characters at most). A trigger stamps the time from the database clock, for points. |
 
 **Security (Row Level Security):**
 - Hosts see only their own quizzes and sessions.
@@ -50,7 +52,7 @@ Choice colors match between the projector bars and the students' buttons.
 
 ## Setup
 
-1. Use the same Supabase project as Corkboard, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`, then `002_timers_points.sql`.
+1. Use the same Supabase project as Corkboard, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`, then `002_timers_points.sql`, then `003_open_answers.sql`.
 2. In **Authentication → Sign In / Providers**:
    - Turn on **Allow anonymous sign-ins**, for students.
    - Turn off **Confirm email**, so hosts can sign up without the free tier's email limit.
@@ -81,6 +83,7 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 - Only the quiz owner sets answer keys, and phones can't read them before the reveal.
 - A student can't fake their answer time; votes after the timer or the reveal are refused.
 - Points: fast right answers score near 1000, answers at the buzzer 500, opinion polls 0, and the leaderboard ranks everyone.
+- Open questions take only a typed answer (trimmed, 40 characters at most), choice questions only a choice, and open answers score nothing.
 
 **The end-to-end test** is the two-laptop test with three browsers:
 - The host builds a quiz and starts a session.
@@ -89,7 +92,9 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 - When everyone has voted the answer shows by itself, with "Correct!" and points on each phone.
 - A refresh doesn't allow a second vote.
 - The host closes voting on an opinion poll, and late votes are refused.
+- On an open question, both students' answers fill the word cloud live, grouped as one word.
 - The podium ranks both students at the end.
+- The host downloads the results as CSV, and the test reads the file.
 - The saved results reopen from the host home page.
 
 ## How this was built

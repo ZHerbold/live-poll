@@ -34,13 +34,20 @@ test('host runs a quiz; students follow live and their votes appear live', async
     ['Favorite stack?', 'Supabase\nFirebase', 'A. Supabase', '30 seconds'],
     ['Ready for the demo?', 'Yes\nAlmost\nNo', 'None: opinion poll, no points', 'No limit'],
   ]) {
-    await host.getByLabel('Question').fill(prompt);
+    await host.getByLabel('Question', {exact: true}).fill(prompt);
     await host.getByLabel('Choices, one per line (2 to 6)').fill(choices);
     await host.getByLabel('Correct answer').selectOption({label: correct});
     await host.getByLabel('Time limit').selectOption({label: limit});
     await host.getByRole('button', {name: 'Add question'}).click();
     await expect(host.getByText(prompt)).toBeVisible();
   }
+  // An open question: students type a word or two, and the host sees a word cloud.
+  await host.getByLabel('Question', {exact: true}).fill('One word for this class?');
+  await host.getByLabel('Question type').selectOption('open');
+  await expect(host.getByLabel('Choices, one per line (2 to 6)')).toHaveCount(0);
+  await host.getByLabel('Time limit').selectOption({label: 'No limit'});
+  await host.getByRole('button', {name: 'Add question'}).click();
+  await expect(host.getByText('Open answer, word cloud')).toBeVisible();
   await host.getByRole('button', {name: 'Start session'}).click();
   const code = (await host.locator('p.code').textContent())!.trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
@@ -86,6 +93,18 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(sam.getByText('Voting closed')).toBeVisible();
   await expect(sam.getByRole('button', {name: 'Yes'})).toBeDisabled();
 
+  // Open question: answers are grouped ignoring case, and the cloud fills in live.
+  await host.getByRole('button', {name: 'Next question'}).click();
+  await expect(sam.getByRole('heading', {name: 'One word for this class?'})).toBeVisible();
+  await sam.getByLabel('Your answer').fill('Fun');
+  await sam.getByRole('button', {name: 'Send'}).click();
+  await expect(sam.getByText('You answered “Fun”.')).toBeVisible();
+  await expect(host.getByRole('listitem', {name: 'Fun: 1'})).toBeVisible();
+  await kim.getByLabel('Your answer').fill('  fun ');
+  await kim.getByRole('button', {name: 'Send'}).click();
+  await expect(host.getByRole('listitem', {name: 'Fun: 2'})).toBeVisible();
+  await expect(host.getByText('2 of 2 answered, voting closed')).toBeVisible();
+
   // Finishing ends the session everywhere and shows saved results.
   await host.getByRole('button', {name: 'Finish and show results'}).click();
   await expect(host.getByRole('heading', {name: 'Results'})).toBeVisible();
@@ -102,6 +121,7 @@ test('host runs a quiz; students follow live and their votes appear live', async
   expect(csv).toContain('"Question","Question text","Student","Answer","Correct","Seconds to answer","Final score","Place"');
   expect(csv).toMatch(/"1","Favorite stack\?","Kim","Supabase","Yes","[\d.]+","\d+","[12]"/);
   expect(csv).toMatch(/"2","Ready for the demo\?","Kim","Almost","","[\d.]*","\d+","[12]"/);
+  expect(csv).toMatch(/"3","One word for this class\?","Kim","fun","",/);
 
   // Everyone has a way out: students back to the join page, the host back to their quizzes.
   await kim.getByRole('link', {name: 'Join another quiz'}).click();

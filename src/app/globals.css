@@ -151,3 +151,16 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .step-1 .step-block { animation-delay: 300ms; }
   @keyframes rise { from { transform: scaleY(0); } }
 }
+
+/* Word cloud for open answers: chalk words, sized by how many gave them. */
+.cloud {
+  list-style: none; padding: 1rem 0; margin: 0; max-width: 60rem;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0.5rem 1.5rem;
+}
+.cloud li { color: var(--bar); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.cloud li:nth-child(3n + 1) { rotate: -2deg; }
+.cloud li:nth-child(4n + 2) { rotate: 1.5deg; }
+.cloud sup { font-size: 0.45em; margin-left: 0.15em; color: var(--dust); }
+.cloud-empty { padding: 2rem 0; }
+.open-answer { display: flex; gap: 0.5rem; }
+.open-answer button { white-space: nowrap; }

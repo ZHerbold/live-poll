@@ -30,3 +30,11 @@ test('secondsLeft counts down from the limit, stops at 0, and is null without a 
   assert.equal(secondsLeft(start, null, t), null);
   assert.equal(secondsLeft(null, 20, t), null);
 });
+
+import {cloud} from '../src/lib/tally.ts';
+
+test('cloud groups open answers ignoring case and spacing, most common first', () => {
+  const r = (answer: string | null, question_id = 'q1') => ({question_id, participant_id: 'x', choice: null, answer});
+  assert.deepEqual(cloud([r('Fun'), r(' fun '), r('Hard'), r('FUN'), r('super  fun'), r('Super fun'), r('Other', 'q2'), r(null)], 'q1'),
+    [{text: 'Fun', count: 3}, {text: 'super fun', count: 2}, {text: 'Hard', count: 1}]);
+});

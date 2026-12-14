@@ -7,7 +7,7 @@ import {useUser} from '@/lib/use-user';
 import {parseChoices} from '@/lib/tally';
 import type {Question, Quiz} from '@/lib/types';
 
-type Draft = {prompt: string; choices: string[]; correct: number | null; time_limit: number | null};
+type Draft = {prompt: string; kind: Question['kind']; choices: string[]; correct: number | null; time_limit: number | null};
 const TIME_LIMITS = [10, 20, 30, 60];
 
 export default function QuizBuilder() {
@@ -90,16 +90,16 @@ export default function QuizBuilder() {
             ) : (
               <>
                 <strong>{n + 1}. {q.prompt}</strong>
-                <ol type="A">
+                {q.kind === 'choice' && <ol type="A">
                   {q.choices.map((c, i) => (
                     <li key={i} className={answers.get(q.id) === i ? 'right-answer' : undefined}>
                       {c}{answers.get(q.id) === i && <> <span aria-hidden>✓</span><span className="sr-only">(correct answer)</span></>}
                     </li>
                   ))}
-                </ol>
+                </ol>}
                 <p className="muted small">
                   {q.time_limit ? `${q.time_limit} seconds` : 'No time limit'}
-                  {' · '}{answers.has(q.id) ? 'Scored' : 'Opinion poll, no points'}
+                  {' · '}{q.kind === 'open' ? 'Open answer, word cloud' : answers.has(q.id) ? 'Scored' : 'Opinion poll, no points'}
                 </p>
                 {!locked && (
                   <div className="row">
@@ -138,29 +138,41 @@ function QuestionForm({initial, initialCorrect = null, submitLabel, onSubmit, on
   onSubmit: (draft: Draft) => unknown; onCancel?: () => void;
 }) {
   const [prompt, setPrompt] = useState(initial?.prompt ?? '');
+  const [kind, setKind] = useState<Question['kind']>(initial?.kind ?? 'choice');
   const [choices, setChoices] = useState(initial?.choices.join('\n') ?? '');
   const [correct, setCorrect] = useState(initialCorrect === null ? '' : String(initialCorrect));
   const [limit, setLimit] = useState(initial ? String(initial.time_limit ?? '') : '20');
   const parsed = parseChoices(choices);
-  const valid = parsed.length >= 2 && parsed.length <= 6;
+  const open = kind === 'open';
+  const valid = open || (parsed.length >= 2 && parsed.length <= 6);
   const answer = correct !== '' && +correct < parsed.length ? +correct : null;   // drops an answer whose line was deleted
   return (
     <form className="stack" onSubmit={e => {
       e.preventDefault();
-      if (valid) void onSubmit({prompt: prompt.trim(), choices: parsed, correct: answer, time_limit: limit ? +limit : null});
+      if (valid) void onSubmit({prompt: prompt.trim(), kind, choices: open ? [] : parsed, correct: open ? null : answer, time_limit: limit ? +limit : null});
     }}>
       <label>Question<input value={prompt} onChange={e => setPrompt(e.target.value)} required maxLength={300} /></label>
-      <label>Choices, one per line (2 to 6)
-        <textarea rows={4} value={choices} onChange={e => setChoices(e.target.value)} required />
+      <label>Question type
+        <select value={kind} onChange={e => setKind(e.target.value as Question['kind'])}>
+          <option value="choice">Multiple choice</option>
+          <option value="open">Open answer: students type a word or two, shown as a word cloud</option>
+        </select>
       </label>
-      {!valid && choices.trim() && <p className="muted">{parsed.length < 2 ? 'Add at least 2 choices.' : 'Use 6 choices or fewer.'}</p>}
+      {!open && (
+        <>
+          <label>Choices, one per line (2 to 6)
+            <textarea rows={4} value={choices} onChange={e => setChoices(e.target.value)} required />
+          </label>
+          {!valid && choices.trim() && <p className="muted">{parsed.length < 2 ? 'Add at least 2 choices.' : 'Use 6 choices or fewer.'}</p>}
+        </>
+      )}
       <div className="row">
-        <label>Correct answer
+        {!open && <label>Correct answer
           <select value={answer === null ? '' : String(answer)} onChange={e => setCorrect(e.target.value)}>
             <option value="">None: opinion poll, no points</option>
             {parsed.map((c, i) => <option key={i} value={i}>{'ABCDEF'[i]}. {c}</option>)}
           </select>
-        </label>
+        </label>}
         <label>Time limit
           <select value={limit} onChange={e => setLimit(e.target.value)}>
             {TIME_LIMITS.map(t => <option key={t} value={t}>{t} seconds</option>)}

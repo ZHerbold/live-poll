@@ -15,6 +15,8 @@ export default function Play() {
   const [me, setMe] = useState<Participant | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [myVote, setMyVote] = useState<number | null>(null);
+  const [myAnswer, setMyAnswer] = useState<string | null>(null);   // open questions
+  const [draft, setDraft] = useState('');
   const [answer, setAnswer] = useState<number | null>(null);   // only readable once the host shows it
   const [standings, setStandings] = useState<Standing[]>([]);
   const [busy, setBusy] = useState(false);
@@ -34,14 +36,15 @@ export default function Play() {
       setStandings(board.data ?? []);
     }
     const qid = s.data?.current_question_id;
-    if (!qid) { setQuestion(null); setMyVote(null); setAnswer(null); return; }
+    if (!qid) { setQuestion(null); setMyVote(null); setMyAnswer(null); setAnswer(null); return; }
     const [q, v, k] = await Promise.all([
       supabase.from('questions').select('*').eq('id', qid).maybeSingle(),
-      supabase.from('responses').select('choice').eq('session_id', id).eq('question_id', qid).eq('participant_id', uid).maybeSingle(),
+      supabase.from('responses').select('choice, answer').eq('session_id', id).eq('question_id', qid).eq('participant_id', uid).maybeSingle(),
       supabase.from('answer_keys').select('correct').eq('question_id', qid).maybeSingle(),
     ]);
     setQuestion(q.data);
     setMyVote(v.data?.choice ?? null);
+    setMyAnswer(v.data?.answer ?? null);
     setAnswer(k.data?.correct ?? null);
   }, [id]);
 
@@ -58,10 +61,11 @@ export default function Play() {
 
   const left = useCountdown(session?.question_started_at, question?.time_limit);
 
-  async function vote(choice: number) {
-    if (!question || myVote !== null) return;
+  async function vote(choice: number | null, typed?: string) {
+    if (!question || myVote !== null || myAnswer !== null) return;
     setBusy(true); setError('');
-    const {error} = await supabase.from('responses').insert({session_id: id, question_id: question.id, choice});
+    const {error} = await supabase.from('responses').insert({session_id: id, question_id: question.id, choice, answer: typed ?? null});
+    if (!error) setDraft('');
     setBusy(false);
     if (error) setError(error.code === '23505' ? 'You already voted on this question.' : 'Voting has closed on this question.');
     await load();
@@ -95,6 +99,16 @@ export default function Play() {
             <p className={`timer small${left <= 5 ? ' ending' : ''}`} role="timer" aria-label={`${left} seconds left`}>{left}</p>
           )}
           <h1 className="prompt" style={{fontSize: '1.75rem'}}>{question.prompt}</h1>
+          {question.kind === 'open' ? (
+            myAnswer !== null ? <p className="waiting">You answered “{myAnswer}”.</p> : (
+              <form className="open-answer" onSubmit={e => { e.preventDefault(); if (draft.trim()) void vote(null, draft.trim()); }}>
+                <label className="sr-only" htmlFor="open-answer">Your answer</label>
+                <input id="open-answer" value={draft} maxLength={40} autoComplete="off" disabled={busy || closed}
+                  onChange={e => setDraft(e.target.value)} placeholder="A word or two" />
+                <button className="primary" disabled={busy || closed || !draft.trim()}>Send</button>
+              </form>
+            )
+          ) : (
           <ul className="choices">
             {question.choices.map((c, i) => (
               <li key={i}>
@@ -107,6 +121,7 @@ export default function Play() {
               </li>
             ))}
           </ul>
+          )}
           <p className="verdict">{verdict()}</p>
         </section>
       )}
@@ -126,6 +141,10 @@ export default function Play() {
   );
 
   function verdict() {
+    if (question!.kind === 'open') {
+      if (myAnswer !== null) return 'Answer sent. Watch the screen for the word cloud.';
+      return closed ? 'Answers are closed. Watch the screen for the word cloud.' : 'Type a short answer. You get one.';
+    }
     if (!session!.revealed) {
       if (myVote !== null) return 'Vote counted. Watch the screen for results.';
       return closed ? 'Time’s up. Waiting for the host…' : 'Tap one answer. You get one vote.';

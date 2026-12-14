@@ -5,9 +5,10 @@ import {useParams} from 'next/navigation';
 import {supabase} from '@/lib/supabase';
 import {useUser} from '@/lib/use-user';
 import {useCountdown} from '@/lib/use-countdown';
-import {tally} from '@/lib/tally';
+import {cloud, tally} from '@/lib/tally';
 import {toCsv} from '@/lib/csv';
 import {Bars} from '@/components/Bars';
+import {WordCloud} from '@/components/WordCloud';
 import {Podium} from '@/components/Podium';
 import type {Participant, PollSession, Question, Response, Standing} from '@/lib/types';
 
@@ -141,10 +142,12 @@ export default function HostSession() {
             )}
           </div>
           <h1 className="prompt">{current.prompt}</h1>
-          <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)}
-            correct={session.revealed ? answer : null} />
+          {current.kind === 'open'
+            ? <WordCloud words={cloud(votes, current.id)} />
+            : <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)}
+                correct={session.revealed ? answer : null} />}
           <p className="muted" aria-live="polite" style={{marginTop: '1rem'}}>
-            {voted} of {people.length} voted{session.revealed && ', voting closed'}
+            {voted} of {people.length} {current.kind === 'open' ? 'answered' : 'voted'}{session.revealed && ', voting closed'}
           </p>
           {session.revealed && scored && standings.length > 0 && (
             <ol className="leaders" aria-label="Leaders so far">
@@ -166,7 +169,9 @@ export default function HostSession() {
             {questions.map((q, n) => (
               <section key={q.id}>
                 <h2>{n + 1}. {q.prompt}</h2>
-                <Bars choices={q.choices} counts={tally(votes, q.id, q.choices.length)} correct={answers.get(q.id) ?? null} />
+                {q.kind === 'open'
+                  ? <WordCloud words={cloud(votes, q.id)} />
+                  : <Bars choices={q.choices} counts={tally(votes, q.id, q.choices.length)} correct={answers.get(q.id) ?? null} />}
               </section>
             ))}
           </div>

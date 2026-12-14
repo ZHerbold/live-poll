@@ -6,7 +6,7 @@ import {PGlite} from '@electric-sql/pglite';
 
 const db = new PGlite();
 await db.exec(await readFile(new URL('./supabase-stub.sql', import.meta.url), 'utf8'));
-for (const m of ['001_poll.sql', '002_timers_points.sql'])
+for (const m of ['001_poll.sql', '002_timers_points.sql', '003_open_answers.sql'])
   await db.exec(await readFile(new URL(`../supabase/migrations/${m}`, import.meta.url), 'utf8'));
 
 const newUser = async (email = null) =>
@@ -171,4 +171,44 @@ test('slow right answers score less; opinion polls score nothing; the final boar
   assert.deepEqual(final.map(r => [r.nickname, r.place]), [['Sam', 1], ['Kim', 2], ['Late', 3]]);
   assert.equal(final[1].score, 500);   // right, but at the buzzer
   assert.equal((await as(kim, `select * from public.answer_keys`)).length, 2);   // all answers visible once it ends
+});
+
+test('open questions take a short typed answer, not a choice, and score nothing', async () => {
+  const quiz3 = (await as(host, `insert into public.quizzes (title) values ('Word cloud') returning id`))[0].id;
+  await assert.rejects(as(host, `insert into public.questions (quiz_id, prompt, choices, kind) values ($1, 'x', '{A,B}', 'open')`, [quiz3]),
+    /check constraint/);   // an open question has no choices
+  await assert.rejects(as(host, `insert into public.questions (quiz_id, prompt, choices) values ($1, 'x', '{}')`, [quiz3]),
+    /check constraint/);   // a choice question still needs 2 to 6
+  const [open] = (await as(host, `insert into public.questions (quiz_id, prompt, choices, kind, position)
+    values ($1, 'One word for this class?', '{}', 'open', 0) returning id`, [quiz3])).map(r => r.id);
+  await assert.rejects(as(host, `insert into public.answer_keys (question_id, correct) values ($1, 0)`, [open]), /row-level security/);
+  const {id: s3, code: code3} = (await as(host, `select * from public.start_session($1)`, [quiz3]))[0];
+  const sam3 = {id: await newUser(), anonymous: true};
+  await as(sam3, `select public.join_session($1, 'Sam')`, [code3]);
+  await as(host, `select public.advance($1)`, [s3]);
+  const send = (choice, answer) => as(sam3,
+    `insert into public.responses (session_id, question_id, choice, answer) values ($1, $2, $3, $4)`, [s3, open, choice, answer]);
+  await assert.rejects(send(0, null), /row-level security/);            // no choosing on an open question
+  await assert.rejects(send(null, 'x'.repeat(41)), /check constraint/);  // 40 characters at most
+  await assert.rejects(send(null, '    '), /check constraint/);          // blank after trimming
+  await send(null, '  Super    fun ');
+  assert.deepEqual(await as(host, `select answer, choice from public.responses where session_id = $1`, [s3]),
+    [{answer: 'Super fun', choice: null}]);
+  await assert.rejects(send(null, 'again'), /duplicate key/);           // still one answer each
+  await as(host, `select public.advance($1)`, [s3]);
+  assert.deepEqual((await as(host, `select * from public.leaderboard($1)`, [s3])).map(r => r.score), [0]);
+});
+
+test('choice questions still refuse typed answers', async () => {
+  const quiz4 = (await as(host, `insert into public.quizzes (title) values ('Plain') returning id`))[0].id;
+  const [q] = (await as(host, `insert into public.questions (quiz_id, prompt, choices) values ($1, 'Pick', '{A,B}') returning id`, [quiz4])).map(r => r.id);
+  const {id: s4, code: code4} = (await as(host, `select * from public.start_session($1)`, [quiz4]))[0];
+  const kim4 = {id: await newUser(), anonymous: true};
+  await as(kim4, `select public.join_session($1, 'Kim')`, [code4]);
+  await as(host, `select public.advance($1)`, [s4]);
+  const send = (choice, answer) => as(kim4,
+    `insert into public.responses (session_id, question_id, choice, answer) values ($1, $2, $3, $4)`, [s4, q, choice, answer]);
+  await assert.rejects(send(null, 'A'), /row-level security/);
+  await assert.rejects(send(0, 'A'), /check constraint/);
+  await send(1, null);
 });
