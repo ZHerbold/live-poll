@@ -31,7 +31,7 @@ export default function LoginPage() {
   return (
     <main className="auth">
       <h1 className="brand">Live Poll</h1>
-      <p className="muted">Host sign-in. Use the same account as your Lanes Kanban board.</p>
+      <p className="muted">Host sign-in. Use the same account as your Corkboard Kanban board.</p>
       <form onSubmit={submit} className="stack">
         {mode === 'up' && (
           <label>Your name<input value={name} onChange={e => setName(e.target.value)} required autoComplete="name" /></label>

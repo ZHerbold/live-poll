@@ -19,7 +19,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Project: Live Poll (ITS 252 Final Project 2)
 
 Requirements (from the assignment):
-- Host logs in (reuse Project 1 auth: same Supabase project and accounts as Lanes) and creates quizzes.
+- Host logs in (reuse Project 1 auth: same Supabase project and accounts as Corkboard) and creates quizzes.
 - Starting a session makes a six-character join code. Students join with code and nickname, no account.
 - Host moves to the next question; students' screens follow live. Live bar chart of votes on the host screen.
 - One vote per student per question. Past sessions and results are saved.

@@ -3,14 +3,14 @@
 ITS 252 Web Development, Final Project 2. The host runs a multiple-choice quiz on the projector. Students join on their phones with a six-character code and a nickname, and every vote shows up on the host's bar chart the moment it's cast.
 
 - **Live site:** https://its252-live-poll.vercel.app (students start here; hosts use **Sign in**)
-- **Project board:** this project was planned and tracked on my Project 1 Kanban board, [Lanes](https://its252-kanban.vercel.app), on the board "Project 2 — Live Poll". Its Activity panel shows each card's history.
-- **Stack:** Next.js 16 (App Router, client components) · Supabase (Postgres, Auth, Row Level Security, Realtime) · Vercel. This is the same stack and the **same Supabase project** as Project 1, so hosts sign in with their Lanes account.
+- **Project board:** this project was planned and tracked on my Project 1 Kanban board, [Corkboard](https://its252-kanban.vercel.app), on the board "Project 2 — Live Poll". Its Activity panel shows each card's history.
+- **Stack:** Next.js 16 (App Router, client components) · Supabase (Postgres, Auth, Row Level Security, Realtime) · Vercel. This is the same stack and the **same Supabase project** as Project 1, so hosts sign in with their Corkboard account.
 
 ## Features
 
 | Requirement | Where |
 | --- | --- |
-| Host logs in (reuses Project 1 auth) and creates quizzes | `src/app/login`, `src/lib/use-user.ts` (copied from Lanes), `src/app/host/quiz/[id]/quiz-builder.tsx` |
+| Host logs in (reuses Project 1 auth) and creates quizzes | `src/app/login`, `src/lib/use-user.ts` (copied from Corkboard), `src/app/host/quiz/[id]/quiz-builder.tsx` |
 | Starting a session makes a six-character join code | `start_session()` RPC: letters and digits without 0/O/1/I/L, retried on collision |
 | Students join with code and nickname, no account | `src/app/page.tsx`: Supabase anonymous sign-in + `join_session()` RPC |
 | Host moves to the next question; students' screens follow live | `advance()` RPC; students subscribe to their `poll_sessions` row (`src/app/play/[id]/play.tsx`) |
@@ -32,7 +32,7 @@ Choice colors match between the projector bars and the students' buttons.
 
 | Table | Key fields | Notes |
 | --- | --- | --- |
-| `quizzes` | id, owner_id, title | `owner_id` is a Supabase Auth user (the same accounts as Lanes). |
+| `quizzes` | id, owner_id, title | `owner_id` is a Supabase Auth user (the same accounts as Corkboard). |
 | `questions` | id, quiz_id, prompt, choices (text[]), position, time_limit | 2 to 6 choices; time limit in seconds, or null for none. Locked once the quiz has been run, so saved results stay accurate. |
 | `answer_keys` | question_id, correct | The right choice. Its own table, so phones can't read it while voting. No row = opinion poll, no points. |
 | `poll_sessions` | id, quiz_id, host_id, code, status (lobby/live/ended), current_question_id, question_started_at, revealed, ended_at | Students subscribe to this row to follow the host. `revealed` = the answer is showing and voting is closed. |
@@ -50,7 +50,7 @@ Choice colors match between the projector bars and the students' buttons.
 
 ## Setup
 
-1. Use the same Supabase project as Lanes, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`, then `002_timers_points.sql`.
+1. Use the same Supabase project as Corkboard, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`, then `002_timers_points.sql`.
 2. In **Authentication → Sign In / Providers**:
    - Turn on **Allow anonymous sign-ins**, for students.
    - Turn off **Confirm email**, so hosts can sign up without the free tier's email limit.
@@ -94,7 +94,7 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 
 ## How this was built
 
-[Claude Code](https://claude.com/claude-code) (an AI coding agent, used in place of Codex) wrote the code, one milestone per commit. Each milestone was a card on my Lanes board, moved from To Do through In Progress to Done as the work happened. I reviewed each step, ran the Supabase setup, and tested it.
+[Claude Code](https://claude.com/claude-code) (an AI coding agent, used in place of Codex) wrote the code, one milestone per commit. Each milestone was a card on my Corkboard board, moved from To Do through In Progress to Done as the work happened. I reviewed each step, ran the Supabase setup, and tested it.
 
 **What I changed or decided:**
 - Reusing Project 1's stack, Supabase project and accounts.
