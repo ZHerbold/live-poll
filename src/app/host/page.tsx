@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {supabase} from '@/lib/supabase';
 import {useUser} from '@/lib/use-user';
+import {duplicateQuiz} from '@/lib/duplicate-quiz';
 import type {PollSession, Quiz} from '@/lib/types';
 
 type QuizRow = Quiz & {questions: {count: number}[]};
@@ -35,6 +36,12 @@ export default function HostHome() {
     router.push(`/host/quiz/${data.id}`);
   }
 
+  async function duplicate(quizId: string) {
+    const result = await duplicateQuiz(quizId);
+    if ('error' in result) return setError(result.error);
+    router.push(`/host/quiz/${result.id}`);
+  }
+
   async function start(quizId: string) {
     const {data, error} = await supabase.rpc('start_session', {p_quiz: quizId});
     if (error) return setError(error.message);
@@ -62,6 +69,7 @@ export default function HostHome() {
               <span className="title">{q.title}</span>
               <span className="muted">{count} {count === 1 ? 'question' : 'questions'}</span>
               <Link href={`/host/quiz/${q.id}`}>Edit</Link>
+              <button className="link" onClick={() => duplicate(q.id)}>Duplicate</button>
               <button className="primary" disabled={count === 0} onClick={() => start(q.id)}>Start session</button>
             </li>
           );

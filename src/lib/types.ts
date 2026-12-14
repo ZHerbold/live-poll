@@ -2,6 +2,7 @@ export type Quiz = {id: string; owner_id: string; title: string; created_at: str
 export type Question = {
   id: string; quiz_id: string; prompt: string; choices: string[]; position: number; time_limit: number | null;
   kind: 'choice' | 'open';   // open: students type a short answer, shown as a word cloud
+  image_path?: string | null; image_alt?: string | null;   // optional picture (migration 005)
 };
 export type PollSession = {
   id: string; quiz_id: string; host_id: string; code: string; status: 'lobby' | 'live' | 'ended';

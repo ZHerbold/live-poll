@@ -2,14 +2,15 @@
 import {useCallback, useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useParams} from 'next/navigation';
-import {supabase} from '@/lib/supabase';
+import QRCode from 'qrcode';
+import {imageUrl, supabase} from '@/lib/supabase';
 import {useUser} from '@/lib/use-user';
 import {useCountdown} from '@/lib/use-countdown';
 import {cloud, tally} from '@/lib/tally';
 import {toCsv} from '@/lib/csv';
 import {Bars} from '@/components/Bars';
 import {WordCloud} from '@/components/WordCloud';
-import {Podium} from '@/components/Podium';
+import {Podium, placeName} from '@/components/Podium';
 import type {Participant, PollSession, Question, Response, Standing} from '@/lib/types';
 
 export default function HostSession() {
@@ -23,6 +24,7 @@ export default function HostSession() {
   const [votes, setVotes] = useState<Response[]>([]);
   const [standings, setStandings] = useState<Standing[]>([]);
   const [origin, setOrigin] = useState('');
+  const [qr, setQr] = useState('');
   // Open answers the host took off the projector, as "questionId:answer". Kept in this browser only:
   // phones never show the cloud, so the projector is the only place they need hiding.
   const hiddenKey = `poll-hidden-${id}`;
@@ -30,6 +32,15 @@ export default function HostSession() {
     typeof window === 'undefined' ? [] : JSON.parse(localStorage.getItem(hiddenKey) ?? '[]'));
   const setHiddenSaved = (next: string[]) => { setHidden(next); localStorage.setItem(hiddenKey, JSON.stringify(next)); };
   const [error, setError] = useState('');
+  // Projector mode: the browser's own full screen, with the host's buttons tucked away until the mouse comes near.
+  const [presenting, setPresenting] = useState(false);
+  const [boardFor, setBoardFor] = useState<string | null>(null);   // question after which the leaderboard is up
+  useEffect(() => {
+    const sync = () => setPresenting(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  const toggleFullScreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 
   const load = useCallback(async () => {
     const {data: s, error} = await supabase.from('poll_sessions').select('*, quizzes(title)').eq('id', id).maybeSingle();
@@ -68,6 +79,12 @@ export default function HostSession() {
     return () => { clearTimeout(timer); void supabase.removeChannel(channel); };
   }, [user, id, load]);
 
+  // Drawn in this browser, so the join code never goes to a third-party QR service.
+  const code = session?.code;
+  useEffect(() => {
+    if (code) void QRCode.toDataURL(`${location.origin}/?code=${code}`, {margin: 1, width: 480}).then(setQr);
+  }, [code]);
+
   const index = questions.findIndex(q => q.id === session?.current_question_id);
   const current = questions[index];
   const voted = current ? votes.filter(v => v.question_id === current.id).length : 0;
@@ -79,6 +96,11 @@ export default function HostSession() {
     setError(error?.message ?? '');
     await load();
   }, [load]);
+  const remove = (p: Participant) => {
+    if (confirm(`Remove ${p.nickname}? Their answers are deleted and they can’t rejoin this session.`)) {
+      void act(supabase.rpc('remove_participant', {p_session: id, p_user: p.user_id}));
+    }
+  };
   const reveal = useCallback(() => act(supabase.from('poll_sessions').update({revealed: true}).eq('id', id)), [act, id]);
 
   // Show the answer by itself when time runs out or everyone has voted.
@@ -139,7 +161,7 @@ export default function HostSession() {
   const answer = current ? answers.get(current.id) ?? null : null;
 
   return (
-    <main className="stage">
+    <main className={`stage${presenting ? ' presenting' : ''}`}>
       <header className="topbar">
         <Link href="/host" className="brand">Live Poll</Link>
         <span className="muted">{title}</span>
@@ -155,14 +177,35 @@ export default function HostSession() {
 
       {session.status === 'lobby' && (
         <>
-          <p className="join-hint">Go to <strong>{origin}</strong> and enter</p>
-          <p className="code" aria-label={`Join code ${session.code.split('').join(' ')}`}>{session.code}</p>
+          <div className="join-row">
+            <div>
+              <p className="join-hint">Go to <strong>{origin}</strong> and enter</p>
+              <p className="code" aria-label={`Join code ${session.code.split('').join(' ')}`}>{session.code}</p>
+            </div>
+            {qr && <figure className="qr"><img src={qr} alt="QR code that opens the join page with this code filled in" /><figcaption className="muted">or scan to join</figcaption></figure>}
+          </div>
           <h2>{people.length} {people.length === 1 ? 'person has' : 'people have'} joined</h2>
-          <ul className="nicknames" aria-live="polite">{people.map(p => <li key={p.user_id}>{p.nickname}</li>)}</ul>
+          <ul className="nicknames" aria-live="polite">{people.map(p => (
+            <li key={p.user_id}>{p.nickname} <button className="link remove" aria-label={`Remove ${p.nickname}`} onClick={() => remove(p)}>×</button></li>
+          ))}</ul>
         </>
       )}
 
-      {session.status === 'live' && current && (
+      {session.status === 'live' && current && boardFor === current.id && (
+        <section className="ranking" aria-label="Leaderboard">
+          <h1>Leaderboard</h1>
+          <p className="muted">After question {index + 1} of {questions.length}</p>
+          <ol>
+            {standings.slice(0, 10).map(s => (
+              <li key={s.nickname} aria-label={`${placeName(s.place)}: ${s.nickname}, ${s.score.toLocaleString()} points`}>
+                <span>{placeName(s.place)}</span><strong>{s.nickname}</strong><span>{s.score.toLocaleString()}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {session.status === 'live' && current && boardFor !== current.id && (
         <>
           <div className="question-head">
             <p className="muted">Question {index + 1} of {questions.length}</p>
@@ -171,13 +214,19 @@ export default function HostSession() {
             )}
           </div>
           <h1 className="prompt">{current.prompt}</h1>
+          {current.image_path && <img className="question-image" src={imageUrl(current.image_path)} alt={current.image_alt ?? ''} />}
           {current.kind === 'open'
             ? openCloud(current)
             : <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)}
                 correct={session.revealed ? answer : null} />}
-          <p className="muted" aria-live="polite" style={{marginTop: '1rem'}}>
-            {voted} of {people.length} {current.kind === 'open' ? 'answered' : 'voted'}{session.revealed && ', voting closed'}
-          </p>
+          <div className="answer-progress">
+            <span className="bar-track" aria-hidden>
+              <span className="bar-fill" style={{width: `${people.length ? Math.min(100, voted / people.length * 100) : 0}%`}} />
+            </span>
+            <p aria-live="polite">
+              {voted} of {people.length} {current.kind === 'open' ? 'answered' : 'voted'}{session.revealed && ', voting closed'}
+            </p>
+          </div>
           {session.revealed && scored && standings.length > 0 && (
             <ol className="leaders" aria-label="Leaders so far">
               {standings.slice(0, 5).map(s => <li key={s.nickname}><strong>{s.nickname}</strong> {s.score.toLocaleString()}</li>)}
@@ -198,6 +247,7 @@ export default function HostSession() {
             {questions.map((q, n) => (
               <section key={q.id}>
                 <h2>{n + 1}. {q.prompt}</h2>
+                {q.image_path && <img className="question-thumb" src={imageUrl(q.image_path)} alt={q.image_alt ?? ''} />}
                 {q.kind === 'open'
                   ? openCloud(q)
                   : <Bars choices={q.choices} counts={tally(votes, q.id, q.choices.length)} correct={answers.get(q.id) ?? null} />}
@@ -213,11 +263,25 @@ export default function HostSession() {
 
       {session.status !== 'ended' && (
         <footer className="stage-foot">
+          {session.status === 'live' && current && session.revealed && scored && standings.length > 0 && (
+            <button onClick={() => setBoardFor(boardFor === current.id ? null : current.id)}>
+              {boardFor === current.id ? 'Back to the question' : 'Show leaderboard'}
+            </button>
+          )}
           {open && <button onClick={reveal}>{answer === null ? 'Close voting' : 'Show answer'}</button>}
           <button className="primary" onClick={() => act(supabase.rpc('advance', {p_session: id}))}>
             {session.status === 'lobby' ? 'Start first question' : isLast ? 'Finish and show results' : 'Next question'}
           </button>
           <span className="spacer" />
+          <button onClick={toggleFullScreen}>{presenting ? 'Exit full screen' : 'Full screen'}</button>
+          {session.status === 'live' && people.length > 0 && (
+            <details className="people">
+              <summary>{people.length} {people.length === 1 ? 'person' : 'people'}</summary>
+              <ul className="nicknames">{people.map(p => (
+                <li key={p.user_id}>{p.nickname} <button className="link remove" aria-label={`Remove ${p.nickname}`} onClick={() => remove(p)}>×</button></li>
+              ))}</ul>
+            </details>
+          )}
           <button className="danger" onClick={() => {
             if (confirm('End this session now? Students can’t vote after it ends.')) {
               void act(supabase.from('poll_sessions').update({status: 'ended', current_question_id: null, ended_at: new Date().toISOString()}).eq('id', id));

@@ -2,7 +2,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useParams} from 'next/navigation';
-import {supabase} from '@/lib/supabase';
+import {imageUrl, supabase} from '@/lib/supabase';
 import {useUser} from '@/lib/use-user';
 import {useCountdown} from '@/lib/use-countdown';
 import {Podium, placeName} from '@/components/Podium';
@@ -55,6 +55,10 @@ export default function Play() {
     void load();
     const channel = supabase.channel(`play-${id}`)
       .on('postgres_changes', {event: 'UPDATE', schema: 'public', table: 'poll_sessions', filter: `id=eq.${id}`}, () => void load())
+      // Delete events can't be filtered, so check it's this phone being removed by the host.
+      .on('postgres_changes', {event: 'DELETE', schema: 'public', table: 'participants'}, change => {
+        if (change.old.session_id === id && change.old.user_id === user.id) void load();
+      })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [user, id, load]);
@@ -99,6 +103,7 @@ export default function Play() {
             <p className={`timer small${left <= 5 ? ' ending' : ''}`} role="timer" aria-label={`${left} seconds left`}>{left}</p>
           )}
           <h1 className="prompt" style={{fontSize: '1.75rem'}}>{question.prompt}</h1>
+          {question.image_path && <img className="question-image" src={imageUrl(question.image_path)} alt={question.image_alt ?? ''} />}
           {question.kind === 'open' ? (
             myAnswer !== null ? <p className="waiting">You answered “{myAnswer}”.</p> : (
               <form className="open-answer" onSubmit={e => { e.preventDefault(); if (draft.trim()) void vote(null, draft.trim()); }}>

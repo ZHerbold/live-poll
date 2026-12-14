@@ -13,6 +13,9 @@ async function joinAs(page: Page, code: string, nickname: string) {
   await expect(page.getByText(`Playing as ${nickname}`)).toBeVisible();
 }
 
+// SHOT=<folder> npm run test:e2e saves screenshots of the host's screen along the way, for checking layouts by eye.
+const shot = async (page: Page, name: string) => { if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/${name}.png`}); };
+
 const bar = (page: Page, choice: string) => page.getByRole('listitem', {name: new RegExp(`^${choice}: `)});
 
 test('host runs a quiz; students follow live and their votes appear live', async ({browser}) => {
@@ -30,6 +33,10 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByRole('button', {name: 'Create account'}).click();
   await host.getByPlaceholder('Quiz title').fill(`Check-in ${run}`);
   await host.getByRole('button', {name: 'Create quiz'}).click();
+  // The True / False preset fills in the two choices (the real questions below overwrite them).
+  await host.getByRole('button', {name: 'Make it True / False'}).click();
+  await expect(host.getByLabel('Choices, one per line (2 to 6)')).toHaveValue('True\nFalse');
+  await expect(host.getByLabel('Correct answer').locator('option')).toHaveText(['None: opinion poll, no points', 'A. True', 'B. False']);
   for (const [prompt, choices, correct, limit] of [
     ['Favorite stack?', 'Supabase\nFirebase', 'A. Supabase', '30 seconds'],
     ['Ready for the demo?', 'Yes\nAlmost\nNo', 'None: opinion poll, no points', 'No limit'],
@@ -48,6 +55,7 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByLabel('Time limit').selectOption({label: 'No limit'});
   await host.getByRole('button', {name: 'Add question'}).click();
   await expect(host.getByText('Open answer, word cloud')).toBeVisible();
+  await shot(host, 'builder');
   await host.getByRole('button', {name: 'Start session'}).click();
   const code = (await host.locator('p.code').textContent())!.trim();
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
@@ -57,6 +65,7 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await joinAs(kim, code, 'Kim');
   await expect(host.getByRole('heading', {name: '2 people have joined'})).toBeVisible();
   await expect(sam.getByText('Waiting for the host')).toBeVisible();
+  await shot(host, 'lobby');
 
   // Host opens question 1: both phones follow with no refresh.
   await host.getByRole('button', {name: 'Start first question'}).click();
@@ -69,6 +78,14 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await sam.getByRole('button', {name: 'Supabase'}).click();
   await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 1 vote');
   await expect(sam.getByText('Vote counted')).toBeVisible();
+  await expect(host.getByText('1 of 2 voted')).toBeVisible();
+  await shot(host, 'progress');
+  // Projector mode: full screen with bigger type, and back.
+  await host.getByRole('button', {name: 'Full screen'}).click();
+  await expect(host.locator('main.presenting')).toBeVisible();
+  await shot(host, 'presenting');
+  await host.getByRole('button', {name: 'Exit full screen'}).click();
+  await expect(host.locator('main.presenting')).toHaveCount(0);
   await expect(sam.getByRole('button', {name: 'Firebase'})).toBeDisabled();
 
   // When everyone has voted, the answer shows by itself: on the projector and on each phone, with points.
@@ -76,6 +93,12 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes, correct answer');
   await expect(host.getByText('2 of 2 voted, voting closed')).toBeVisible();
   await expect(sam.getByText(/^Correct! You’re 1st|^Correct! You’re 2nd/)).toBeVisible();
+  // The host can put the standings so far on the projector, then go back.
+  await host.getByRole('button', {name: 'Show leaderboard'}).click();
+  await expect(host.getByRole('listitem', {name: /^1st: (Sam|Kim), [\d,]+ points$/})).toBeVisible();
+  await shot(host, 'leaderboard');
+  await host.getByRole('button', {name: 'Back to the question'}).click();
+  await expect(host.getByText('2 of 2 voted, voting closed')).toBeVisible();
   await expect(sam.getByRole('button', {name: /Supabase/})).toHaveAttribute('aria-pressed', 'true');
 
   // A refresh doesn't give a second vote.
@@ -143,4 +166,20 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByRole('link', {name: 'Results'}).first().click();
   await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes, correct answer');
   await expect(bar(host, 'Almost')).toHaveAccessibleName('Almost: 1 vote');
+
+  // Stats across every run of the quiz: both got question 1 right; question 2 was an opinion poll.
+  await host.goto('/host');
+  await host.getByRole('listitem').filter({hasText: `Check-in ${run}`}).getByRole('link', {name: 'Edit'}).click();
+  await host.getByRole('link', {name: 'How it went'}).click();
+  await expect(host.getByText('Run 1 time, 2 students in all.')).toBeVisible();
+  await expect(host.getByRole('row', {name: /^1\. Favorite stack\? 2 100% [\d.]+ s$/})).toBeVisible();
+  await expect(host.getByRole('row', {name: /^2\. Ready for the demo\? 1 Opinion poll/})).toBeVisible();
+  await shot(host, 'stats');
+
+  // A run quiz is locked; an editable copy keeps every question and the right answer.
+  await host.getByRole('link', {name: 'Back to the quiz'}).click();
+  await host.getByRole('button', {name: 'Make an editable copy'}).click();
+  await expect(host.getByRole('heading', {name: `Check-in ${run} (copy)`})).toBeVisible({timeout: 20_000});   // several inserts, then a page load
+  await expect(host.getByRole('button', {name: /^Move question \d up$/})).toHaveCount(3);
+  await expect(host.getByRole('main').locator('li.right-answer')).toHaveText(/^Supabase/);   // Next keeps the old page hidden, so stay in the visible one
 });

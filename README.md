@@ -30,15 +30,31 @@ Stretch goals, added after the core was done (all four from the assignment):
 
 Choice colors match between the projector bars and the students' buttons.
 
+More improvements, cards 19–28 on the board:
+
+| Feature | How it works |
+| --- | --- |
+| **QR code** in the lobby | Drawn in the host's browser (`qrcode` package), so the code never goes to a third-party service. It opens `/?code=ABC123`, which fills in the code. |
+| **Reorder questions** | ↑ and ↓ on each question in the builder swap it with its neighbor. |
+| **Duplicate a quiz** | **Duplicate** on the host home page, or **Make an editable copy** on a locked quiz. Copies questions, time limits, pictures and correct answers (`src/lib/duplicate-quiz.ts`). |
+| **Answer progress bar** | A white bar under the chart fills as students answer, next to "X of Y voted". |
+| **Remove a student** (migration `004_remove_participants.sql`) | × next to a nickname in the lobby, or in the **people** list during a question. Their answers are deleted, their phone leaves the session, and that sign-in can't rejoin. Only the host can do it (`remove_participant()` RPC). |
+| **Question pictures** (migration `005_question_images.sql`) | Optional picture per question (PNG, JPEG, GIF or WebP, up to 5 MB) with a description for screen readers. Stored in the public Storage bucket `question-images`; only hosts can upload, into their own folder. Shown on the projector, the phones, the builder and the results. |
+| **True / False** | One button in the builder fills in the two choices. |
+| **Full-screen projector mode** | **Full screen** hides the header and enlarges the question and bars; the host's buttons appear when the mouse is near them or they have keyboard focus. |
+| **Leaderboard between questions** | After a scored answer is shown, **Show leaderboard** puts the top 10 so far on the projector; **Back to the question** returns. |
+| **Quiz stats** | **How it went** on a quiz that has been run: for every question across all its sessions, the number of answers, the share who got it right, the average time, and which question was missed most (`src/lib/stats.ts`). |
+
 ## Schema
 
 | Table | Key fields | Notes |
 | --- | --- | --- |
 | `quizzes` | id, owner_id, title | `owner_id` is a Supabase Auth user (the same accounts as Corkboard). |
-| `questions` | id, quiz_id, prompt, kind, choices (text[]), position, time_limit | `kind` is `choice` (2 to 6 choices) or `open` (no choices); time limit in seconds, or null for none. Locked once the quiz has been run, so saved results stay accurate. |
+| `questions` | id, quiz_id, prompt, kind, choices (text[]), position, time_limit, image_path, image_alt | `kind` is `choice` (2 to 6 choices) or `open` (no choices); time limit in seconds, or null for none. Locked once the quiz has been run, so saved results stay accurate. |
 | `answer_keys` | question_id, correct | The right choice. Its own table, so phones can't read it while voting. No row = opinion poll, no points. |
 | `poll_sessions` | id, quiz_id, host_id, code, status (lobby/live/ended), current_question_id, question_started_at, revealed, ended_at | Students subscribe to this row to follow the host. `revealed` = the answer is showing and voting is closed. |
 | `participants` | session_id, user_id, nickname | `user_id` is the student's anonymous sign-in. Nicknames are unique per session. |
+| `removed_participants` | session_id, user_id | Students the host removed, so they can't rejoin. No policies: only `remove_participant()` and `join_session()` touch it. |
 | `responses` | session_id, question_id, participant_id, choice, answer, created_at, elapsed_ms | Primary key = one vote per student per question. A choice question takes `choice`; an open question takes `answer` (trimmed by the server, 40 characters at most). A trigger stamps the time from the database clock, for points. |
 
 **Security (Row Level Security):**
@@ -52,7 +68,7 @@ Choice colors match between the projector bars and the students' buttons.
 
 ## Setup
 
-1. Use the same Supabase project as Corkboard, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`, then `002_timers_points.sql`, then `003_open_answers.sql`.
+1. Use the same Supabase project as Corkboard, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`, then `002_timers_points.sql`, `003_open_answers.sql`, `004_remove_participants.sql` and `005_question_images.sql`, in that order. (005 also creates the `question-images` Storage bucket.)
 2. In **Authentication → Sign In / Providers**:
    - Turn on **Allow anonymous sign-ins**, for students.
    - Turn off **Confirm email**, so hosts can sign up without the free tier's email limit.
@@ -84,12 +100,18 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 - A student can't fake their answer time; votes after the timer or the reveal are refused.
 - Points: fast right answers score near 1000, answers at the buzzer 500, opinion polls 0, and the leaderboard ranks everyone.
 - Open questions take only a typed answer (trimmed, 40 characters at most), choice questions only a choice, and open answers score nothing.
+- Only the host can remove a student; the student's votes go with them and they can't rejoin or see the removed list.
+- Only hosts can upload question pictures, and only into their own folder.
+
+**Unit tests** also cover the tally, CSV and the per-question stats (`tests/stats.test.ts`).
 
 **The end-to-end test** is the two-laptop test with three browsers:
-- The host builds a quiz and starts a session.
+- The host builds a quiz (trying the True / False button) and starts a session.
 - Two students join with the code.
 - Both phones follow each question live, and each vote appears on the host's chart with no refresh.
+- The progress bar reads "1 of 2 voted", and full-screen mode turns on and off.
 - When everyone has voted the answer shows by itself, with "Correct!" and points on each phone.
+- The host shows the leaderboard so far and goes back.
 - A refresh doesn't allow a second vote.
 - The host closes voting on an opinion poll, and late votes are refused.
 - On an open question, both students' answers fill the word cloud live, grouped as one word.
@@ -97,10 +119,14 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 - The podium ranks both students at the end.
 - The host downloads the results as CSV, and the test reads the file.
 - The saved results reopen from the host home page.
+- The quiz's stats page shows both students got question 1 right.
+- The run quiz is locked, and **Make an editable copy** brings every question and the right answer along.
+
+`SHOT=<folder> npm run test:e2e` also saves screenshots of the host's screen along the way.
 
 ## How this was built
 
-[Claude Code](https://claude.com/claude-code) (an AI coding agent, used in place of Codex) wrote the code, one milestone per commit. Each milestone was a card on my Corkboard board, moved from To Do through In Progress to Done as the work happened. I reviewed each step, ran the Supabase setup, and tested it.
+[Claude Code](https://claude.com/claude-code) (an AI coding agent, used in place of Codex) wrote the code, one milestone per commit (cards 19–28 landed together in one commit, at my request). Each milestone was a card on my Corkboard board, moved from To Do through In Progress to Done as the work happened. I reviewed each step, ran the Supabase setup, and tested it.
 
 **What I changed or decided:**
 - Reusing Project 1's stack, Supabase project and accounts.

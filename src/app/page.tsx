@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {supabase} from '@/lib/supabase';
@@ -12,6 +12,12 @@ export default function JoinPage() {
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // The lobby's QR code links to /?code=ABC123, so a scan fills the code in.
+  useEffect(() => {
+    const linked = new URLSearchParams(location.search).get('code')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (linked) setCode(linked);
+  }, []);
 
   async function join(e: React.FormEvent) {
     e.preventDefault();

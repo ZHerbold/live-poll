@@ -69,9 +69,22 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 /* The one loud element: the join code, readable from the back row. */
 .code { font-size: clamp(4rem, 14vw, 11rem); font-weight: 800; letter-spacing: 0.12em; line-height: 1; margin: 0.25rem 0 1.5rem; color: var(--c0); }
 .code.small { font-size: 1.75rem; margin: 0; }
+.join-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 3rem; }
+.qr { margin: 0 0 1.5rem; text-align: center; }
+.qr img { display: block; width: clamp(9rem, 18vw, 15rem); height: auto; border-radius: var(--radius); image-rendering: pixelated; }
 .prompt { font-size: clamp(1.75rem, 4vw, 3.25rem); line-height: 1.15; margin: 0.5rem 0 1.5rem; max-width: 30ch; }
 .nicknames { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
 .nicknames li { padding: 0.25rem 0.75rem; border: 1px dashed var(--board-line); border-radius: 999px; }
+.nicknames .remove { padding: 0 0.25rem; margin-left: 0.25rem; color: var(--dust); font-size: 1.125rem; line-height: 1; }
+.nicknames .remove:hover { color: var(--danger); }
+.people { position: relative; }
+.people summary { cursor: pointer; color: var(--dust); }
+.people .nicknames { position: absolute; bottom: calc(100% + 0.5rem); right: 0; width: max-content; max-width: min(36rem, 80vw);
+  padding: 0.75rem; background: var(--board-dark); border: 1px solid var(--board-line); border-radius: var(--radius); }
+/* Question pictures: big on the projector and phones, a thumbnail in the builder and results. */
+.question-image { display: block; max-width: 100%; max-height: 32vh; width: auto; margin: 0 0 1.5rem; border-radius: var(--radius); }
+.question-thumb { display: block; max-width: 12rem; max-height: 8rem; margin: 0.5rem 0; border-radius: var(--radius); }
+.stack .check { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; }
 .stage-foot { margin-top: auto; padding-top: 1.5rem; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 
 .bars { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.875rem; max-width: 60rem; }
@@ -120,6 +133,31 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .timer.small { font-size: 2.75rem; margin: 0 0 0.25rem; }
 .timer.ending { color: var(--c1); }
 
+/* Full-screen projector mode: no chrome, bigger type; the host's buttons appear on hover or keyboard focus. */
+.presenting .topbar > .brand, .presenting .topbar > .brand + .muted { visibility: hidden; }
+.presenting .prompt { font-size: clamp(2.25rem, 5.5vw, 4.5rem); max-width: 34ch; }
+.presenting .bar-label { font-size: clamp(1.5rem, 2.6vw, 2.25rem); }
+.presenting .bar-track { height: clamp(3rem, 8vh, 5rem); }
+.presenting .stage-foot { opacity: 0; transition: opacity 200ms; }
+.presenting .stage-foot:hover, .presenting .stage-foot:focus-within { opacity: 1; }
+
+/* Leaderboard between questions: big rows, the leader in yellow chalk. */
+.ranking ol { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; gap: 0.5rem; max-width: 52rem; }
+.ranking li { display: grid; grid-template-columns: 5rem 1fr auto; gap: 1rem; align-items: baseline; padding: 0.5rem 1rem;
+  background: var(--board-dark); border-radius: var(--radius); font-size: clamp(1.25rem, 2.6vw, 2.25rem); }
+.ranking li:first-child { color: var(--c0); }
+.ranking li > :last-child { font-variant-numeric: tabular-nums; }
+
+/* Quiz stats: one row per question; the most-missed one stands out in pink chalk. */
+.stats { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+.stats th, .stats td { text-align: left; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--board-line); vertical-align: middle; }
+.stats thead th { color: var(--dust); font-weight: 700; font-size: 0.875rem; }
+.stats td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats .share { --bar: var(--c3); display: grid; grid-template-columns: 8rem auto; gap: 0.75rem; align-items: center; }
+.stats .share .bar-track { height: 0.75rem; }
+.stats .most-missed th { color: var(--c1); }
+.stats .tag { margin-left: 0.5rem; padding: 0.1rem 0.5rem; border: 1px solid currentColor; border-radius: 999px; font-size: 0.75rem; }
+
 /* Answer shown: the right bar keeps its color, the rest fade back into the board. */
 .bars.answered .bar:not(.is-correct) { opacity: 0.4; }
 .bar.is-correct .bar-label { color: var(--c3); }
@@ -128,7 +166,11 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .verdict { margin-top: 1rem; font-size: 1.25rem; font-weight: 700; }
 
 /* Running leaders strip under a shown answer. */
-.leaders { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; list-style: none; padding: 0; margin: 1.5rem 0 0; color: var(--dust); font-size: 1.125rem; }
+/* How many have answered: a white bar so it can't be mistaken for a choice's bar. */
+.answer-progress { --bar: var(--chalk); display: grid; grid-template-columns: 1fr auto; gap: 1.25rem; align-items: center; max-width: 60rem; margin-top: 1.5rem; }
+.answer-progress .bar-track { height: clamp(1rem, 2.5vh, 1.5rem); }
+.answer-progress p { margin: 0; font-size: clamp(1.25rem, 2.5vw, 1.75rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+.leaders {display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; list-style: none; padding: 0; margin: 1.5rem 0 0; color: var(--dust); font-size: 1.125rem; }
 .leaders strong { color: var(--chalk); }
 
 /* Podium: 2nd, 1st, 3rd on chalk-drawn steps of different heights. */

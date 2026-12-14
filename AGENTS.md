@@ -25,7 +25,7 @@ Requirements (from the assignment):
 - One vote per student per question. Past sessions and results are saved.
 
 Rules:
-- The schema lives in `supabase/migrations/` (001 core, 002 timers and points); README.md has the table summary. Change it only with a new numbered migration.
+- The schema lives in `supabase/migrations/` (001 core, 002 timers and points, 003 open answers, 004 removing students, 005 question pictures); README.md has the table summary. Change it only with a new numbered migration.
 - Every table keeps Row Level Security on; students may only read the current question. No secret keys in this app.
 - Live updates use Supabase Realtime subscriptions, never polling.
 - Run `npm test` and `npm run typecheck` before each commit, and `npm run test:e2e` for anything touching sessions or voting.

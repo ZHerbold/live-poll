@@ -6,7 +6,7 @@ import {PGlite} from '@electric-sql/pglite';
 
 const db = new PGlite();
 await db.exec(await readFile(new URL('./supabase-stub.sql', import.meta.url), 'utf8'));
-for (const m of ['001_poll.sql', '002_timers_points.sql', '003_open_answers.sql'])
+for (const m of ['001_poll.sql', '002_timers_points.sql', '003_open_answers.sql', '004_remove_participants.sql', '005_question_images.sql'])
   await db.exec(await readFile(new URL(`../supabase/migrations/${m}`, import.meta.url), 'utf8'));
 
 const newUser = async (email = null) =>
@@ -211,4 +211,30 @@ test('choice questions still refuse typed answers', async () => {
   await assert.rejects(send(null, 'A'), /row-level security/);
   await assert.rejects(send(0, 'A'), /check constraint/);
   await send(1, null);
+});
+
+test('the host can remove a student: their votes go, and they cannot rejoin', async () => {
+  const quiz5 = (await as(host, `insert into public.quizzes (title) values ('Remove') returning id`))[0].id;
+  const [q] = (await as(host, `insert into public.questions (quiz_id, prompt, choices) values ($1, 'Pick', '{A,B}') returning id`, [quiz5])).map(r => r.id);
+  const {id: s5, code: code5} = (await as(host, `select * from public.start_session($1)`, [quiz5]))[0];
+  const rude = {id: await newUser(), anonymous: true};
+  await as(rude, `select public.join_session($1, 'Rude')`, [code5]);
+  await as(host, `select public.advance($1)`, [s5]);
+  await as(rude, `insert into public.responses (session_id, question_id, choice) values ($1, $2, 0)`, [s5, q]);
+  await assert.rejects(as(rude, `select public.remove_participant($1, $2)`, [s5, rude.id]), /Only the host/);
+  await assert.rejects(as(otherHost, `select public.remove_participant($1, $2)`, [s5, rude.id]), /Only the host/);
+  await as(host, `select public.remove_participant($1, $2)`, [s5, rude.id]);
+  assert.equal((await as(host, `select * from public.participants where session_id = $1`, [s5])).length, 0);
+  assert.equal((await as(host, `select * from public.responses where session_id = $1`, [s5])).length, 0);
+  assert.equal((await as(rude, `select * from public.poll_sessions where id = $1`, [s5])).length, 0);
+  await assert.rejects(as(rude, `select public.join_session($1, 'Nice')`, [code5]), /removed you/);
+  await assert.rejects(as(rude, `select * from public.removed_participants`), /permission denied/);   // no peeking at the list
+});
+
+test('only hosts upload question pictures, and only into their own folder', async () => {
+  const upload = (user, name) => as(user, `insert into storage.objects (bucket_id, name) values ('question-images', $1)`, [name]);
+  await upload(host, `${host.id}/a.png`);
+  await assert.rejects(upload(host, `${otherHost.id}/b.png`), /row-level security/);
+  await assert.rejects(upload(sam, `${sam.id}/c.png`), /row-level security/);   // anonymous students can't
+  await assert.rejects(as(host, `insert into storage.objects (bucket_id, name) values ('avatars', $1)`, [`${host.id}/d.png`]), /row-level security|foreign key/);
 });
