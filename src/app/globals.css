@@ -56,7 +56,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .page { max-width: 52rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
 .topbar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding-bottom: 0.75rem; border-bottom: 1px solid var(--board-line); }
 .list { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: 0.5rem; }
-.list li { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.75rem 1rem; background: var(--board-dark); border-radius: var(--radius); }
+.list > li { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.75rem 1rem; background: var(--board-dark); border-radius: var(--radius); }
 .list .title { font-weight: 700; flex: 1; }
 .question-card { padding: 1rem; background: var(--board-dark); border-radius: var(--radius); }
 .question-card ol { margin: 0.5rem 0 0.75rem; padding-left: 1.25rem; }
@@ -97,3 +97,10 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   .bar-track { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .bar-fill { transition: none; } }
+
+/* On the projector, bars grow with the screen. */
+.stage .bars { gap: clamp(0.875rem, 2.5vh, 1.5rem); max-width: none; }
+.stage .bar { grid-template-columns: minmax(8rem, 22rem) 1fr 4.5rem; }
+.stage .bar-label { font-size: clamp(1.125rem, 2vw, 1.75rem); }
+.stage .bar-track { height: clamp(2.25rem, 6vh, 4rem); }
+.stage .bar-count { font-size: clamp(1.75rem, 3vw, 2.75rem); }

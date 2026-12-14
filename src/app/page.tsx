@@ -34,7 +34,7 @@ export default function JoinPage() {
         <label>Join code
           <input className="code-input" value={code} onChange={e => setCode(e.target.value.toUpperCase())}
             required minLength={6} maxLength={6} autoComplete="off" autoCapitalize="characters" spellCheck={false}
-            inputMode="text" pattern="[A-Za-z0-9]{6}" placeholder="ABC234" />
+            inputMode="text" pattern="[A-Za-z0-9]{6}" />
         </label>
         <label>Nickname
           <input value={nickname} onChange={e => setNickname(e.target.value)} required maxLength={24} autoComplete="nickname" />

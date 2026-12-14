@@ -72,7 +72,7 @@ export default function HostSession() {
         <Link href="/host" className="brand">Live Poll</Link>
         <span className="muted">{title}</span>
         <span className="spacer" />
-        {session.status !== 'ended' && (
+        {session.status === 'live' && (
           <>
             <span className="muted">Join at {origin}</span>
             <span className="code small" aria-label={`Join code ${session.code.split('').join(' ')}`}>{session.code}</span>
