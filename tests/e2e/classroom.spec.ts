@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 // The two-laptop test for the poll, with three browsers: a host and two students, all live.
 // Creates a throwaway host account and anonymous students in the Supabase project from .env.local.
 import {test, expect, type Page} from '@playwright/test';
@@ -93,6 +94,14 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(host.getByRole('listitem', {name: /^1st: (Sam|Kim), [\d,]+ points$/})).toBeVisible();
   await expect(host.getByRole('listitem', {name: /^(1st|2nd): (Sam|Kim), [\d,]+ points$/})).toHaveCount(2);
   await expect(sam.getByText(/You finished (1st|2nd) of 2 with [\d,]+ points/)).toBeVisible();
+
+  // The teacher downloads every answer as a CSV for their gradebook.
+  const [download] = await Promise.all([host.waitForEvent('download'), host.getByRole('button', {name: 'Download results (CSV)'}).click()]);
+  expect(download.suggestedFilename()).toMatch(/^Check-in \w+ results \d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await download.path(), 'utf8');
+  expect(csv).toContain('"Question","Question text","Student","Answer","Correct","Seconds to answer","Final score","Place"');
+  expect(csv).toMatch(/"1","Favorite stack\?","Kim","Supabase","Yes","[\d.]+","\d+","[12]"/);
+  expect(csv).toMatch(/"2","Ready for the demo\?","Kim","Almost","","[\d.]*","\d+","[12]"/);
 
   // Everyone has a way out: students back to the join page, the host back to their quizzes.
   await kim.getByRole('link', {name: 'Join another quiz'}).click();

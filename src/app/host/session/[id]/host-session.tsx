@@ -6,6 +6,7 @@ import {supabase} from '@/lib/supabase';
 import {useUser} from '@/lib/use-user';
 import {useCountdown} from '@/lib/use-countdown';
 import {tally} from '@/lib/tally';
+import {toCsv} from '@/lib/csv';
 import {Bars} from '@/components/Bars';
 import {Podium} from '@/components/Podium';
 import type {Participant, PollSession, Question, Response, Standing} from '@/lib/types';
@@ -31,7 +32,7 @@ export default function HostSession() {
       supabase.from('questions').select('*').eq('quiz_id', s.quiz_id).order('position'),
       supabase.from('answer_keys').select('question_id, correct, questions!inner(quiz_id)').eq('questions.quiz_id', s.quiz_id),
       supabase.from('participants').select('*').eq('session_id', id).order('joined_at'),
-      supabase.from('responses').select('question_id, participant_id, choice').eq('session_id', id),
+      supabase.from('responses').select('question_id, participant_id, choice, answer, elapsed_ms').eq('session_id', id),
       supabase.rpc('leaderboard', {p_session: id}),
     ]);
     const failed = [qs, keys, ps, rs, board].find(r => r.error);
@@ -80,6 +81,28 @@ export default function HostSession() {
 
   if (!user || session === undefined) return <main className="stage"><p className="muted">Loading session…</p></main>;
   if (session === null) return <main className="page"><p>This session doesn’t exist or isn’t yours.</p><Link href="/host">Back to your quizzes</Link></main>;
+
+  // One row per answer, with each student's final score, for the teacher's gradebook.
+  function downloadCsv() {
+    const name = new Map(people.map(p => [p.user_id, p.nickname]));
+    const rows: (string | number | null)[][] = [['Question', 'Question text', 'Student', 'Answer', 'Correct', 'Seconds to answer', 'Final score', 'Place']];
+    questions.forEach((q, n) => {
+      const key = answers.get(q.id);
+      const theirs = votes.filter(v => v.question_id === q.id)
+        .map(v => ({v, who: name.get(v.participant_id) ?? ''})).sort((a, b) => a.who.localeCompare(b.who));
+      for (const {v, who} of theirs) {
+        const standing = standings.find(s => s.nickname === who);
+        rows.push([n + 1, q.prompt, who, q.kind === 'open' ? v.answer ?? '' : q.choices[v.choice ?? -1] ?? '',
+          key === undefined ? '' : v.choice === key ? 'Yes' : 'No',
+          v.elapsed_ms == null ? '' : (v.elapsed_ms / 1000).toFixed(1), standing?.score ?? '', standing?.place ?? '']);
+      }
+    });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([toCsv(rows)], {type: 'text/csv;charset=utf-8'}));
+    link.download = `${title.replace(/[^\w -]+/g, '').trim() || 'quiz'} results ${new Date(session!.created_at).toLocaleDateString('en-CA')}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
 
   const isLast = index === questions.length - 1;
   const scored = answers.size > 0;
@@ -148,6 +171,7 @@ export default function HostSession() {
             ))}
           </div>
           <footer className="stage-foot">
+            <button onClick={downloadCsv}>Download results (CSV)</button>
             <Link href="/host" className="button-link primary">Back to your quizzes</Link>
           </footer>
         </>
