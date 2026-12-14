@@ -106,9 +106,10 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 **Unit tests** also cover the tally, CSV and the per-question stats (`tests/stats.test.ts`).
 
 **The end-to-end test** is the two-laptop test with three browsers:
-- The host builds a quiz (trying the True / False button) and starts a session.
-- Two students join with the code.
+- The host builds a quiz (trying the True / False button, and uploading a picture to Storage) and starts a session.
+- Two students join with the code. A third joins and the host removes them: their phone leaves, and rejoining is refused.
 - Both phones follow each question live, and each vote appears on the host's chart with no refresh.
+- The question's picture loads on the projector and on a phone.
 - The progress bar reads "1 of 2 voted", and full-screen mode turns on and off.
 - When everyone has voted the answer shows by itself, with "Correct!" and points on each phone.
 - The host shows the leaderboard so far and goes back.

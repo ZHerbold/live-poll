@@ -16,6 +16,9 @@ async function joinAs(page: Page, code: string, nickname: string) {
 // SHOT=<folder> npm run test:e2e saves screenshots of the host's screen along the way, for checking layouts by eye.
 const shot = async (page: Page, name: string) => { if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/${name}.png`}); };
 
+// A 1×1 PNG, for the question-picture upload.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
 const bar = (page: Page, choice: string) => page.getByRole('listitem', {name: new RegExp(`^${choice}: `)});
 
 test('host runs a quiz; students follow live and their votes appear live', async ({browser}) => {
@@ -45,6 +48,10 @@ test('host runs a quiz; students follow live and their votes appear live', async
     await host.getByLabel('Choices, one per line (2 to 6)').fill(choices);
     await host.getByLabel('Correct answer').selectOption({label: correct});
     await host.getByLabel('Time limit').selectOption({label: limit});
+    if (prompt === 'Favorite stack?') {   // a picture, uploaded to Supabase Storage
+      await host.getByLabel('Picture (optional, up to 5 MB)').setInputFiles({name: 'logos.png', mimeType: 'image/png', buffer: PNG});
+      await host.getByLabel('Describe the picture, for students using a screen reader').fill('Two database logos');
+    }
     await host.getByRole('button', {name: 'Add question'}).click();
     await expect(host.getByText(prompt)).toBeVisible();
   }
@@ -67,10 +74,30 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(sam.getByText('Waiting for the host')).toBeVisible();
   await shot(host, 'lobby');
 
+  // The host removes a prankster: their phone leaves the session, and they can't rejoin.
+  const prank = await (await browser.newContext()).newPage();
+  await joinAs(prank, code, 'Prank');
+  await expect(host.getByRole('heading', {name: '3 people have joined'})).toBeVisible();
+  host.once('dialog', dialog => void dialog.accept());
+  await host.getByRole('button', {name: 'Remove Prank'}).click();
+  await expect(host.getByRole('heading', {name: '2 people have joined'})).toBeVisible();
+  await expect(prank.getByText('You aren’t in this session yet.')).toBeVisible();
+  await prank.goto('/');
+  await prank.getByLabel('Join code').fill(code);
+  await prank.getByLabel('Nickname').fill('Nice');
+  await prank.getByRole('button', {name: 'Join'}).click();
+  await expect(prank.getByText('The host removed you from this session')).toBeVisible();
+
   // Host opens question 1: both phones follow with no refresh.
   await host.getByRole('button', {name: 'Start first question'}).click();
   await expect(sam.getByRole('heading', {name: 'Favorite stack?'})).toBeVisible();
   await expect(kim.getByRole('heading', {name: 'Favorite stack?'})).toBeVisible();
+  // The question's picture shows on the projector and the phones, and it really loads from Storage.
+  for (const page of [host, sam]) {
+    const picture = page.getByRole('img', {name: 'Two database logos'});
+    await expect(picture).toBeVisible();
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  }
   await expect(sam.getByRole('timer')).toBeVisible();
   await expect(host.getByRole('timer')).toBeVisible();
 
