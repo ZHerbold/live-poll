@@ -23,6 +23,12 @@ export default function HostSession() {
   const [votes, setVotes] = useState<Response[]>([]);
   const [standings, setStandings] = useState<Standing[]>([]);
   const [origin, setOrigin] = useState('');
+  // Open answers the host took off the projector, as "questionId:answer". Kept in this browser only:
+  // phones never show the cloud, so the projector is the only place they need hiding.
+  const hiddenKey = `poll-hidden-${id}`;
+  const [hidden, setHidden] = useState<string[]>(() =>
+    typeof window === 'undefined' ? [] : JSON.parse(localStorage.getItem(hiddenKey) ?? '[]'));
+  const setHiddenSaved = (next: string[]) => { setHidden(next); localStorage.setItem(hiddenKey, JSON.stringify(next)); };
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -105,6 +111,29 @@ export default function HostSession() {
     URL.revokeObjectURL(link.href);
   }
 
+  // The word cloud for one open question, with click-to-hide and a way to bring hidden answers back.
+  function openCloud(q: Question) {
+    const words = cloud(votes, q.id);
+    const isHidden = (text: string) => hidden.includes(`${q.id}:${text.toLowerCase()}`);
+    const hiddenHere = words.filter(w => isHidden(w.text)).length;
+    return (
+      <>
+        <WordCloud words={words.filter(w => !isHidden(w.text))}
+          onHide={text => setHiddenSaved([...hidden, `${q.id}:${text.toLowerCase()}`])} />
+        {words.length > 0 && (
+          <p className="cloud-tools muted">
+            <span>Click an answer to hide it from the screen.</span>
+            {hiddenHere > 0 && (
+              <button className="link" onClick={() => setHiddenSaved(hidden.filter(h => !h.startsWith(`${q.id}:`)))}>
+                Show {hiddenHere} hidden {hiddenHere === 1 ? 'answer' : 'answers'}
+              </button>
+            )}
+          </p>
+        )}
+      </>
+    );
+  }
+
   const isLast = index === questions.length - 1;
   const scored = answers.size > 0;
   const answer = current ? answers.get(current.id) ?? null : null;
@@ -143,7 +172,7 @@ export default function HostSession() {
           </div>
           <h1 className="prompt">{current.prompt}</h1>
           {current.kind === 'open'
-            ? <WordCloud words={cloud(votes, current.id)} />
+            ? openCloud(current)
             : <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)}
                 correct={session.revealed ? answer : null} />}
           <p className="muted" aria-live="polite" style={{marginTop: '1rem'}}>
@@ -170,7 +199,7 @@ export default function HostSession() {
               <section key={q.id}>
                 <h2>{n + 1}. {q.prompt}</h2>
                 {q.kind === 'open'
-                  ? <WordCloud words={cloud(votes, q.id)} />
+                  ? openCloud(q)
                   : <Bars choices={q.choices} counts={tally(votes, q.id, q.choices.length)} correct={answers.get(q.id) ?? null} />}
               </section>
             ))}

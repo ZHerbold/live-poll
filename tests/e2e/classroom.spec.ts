@@ -105,6 +105,15 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(host.getByRole('listitem', {name: 'Fun: 2'})).toBeVisible();
   await expect(host.getByText('2 of 2 answered, voting closed')).toBeVisible();
 
+  // The host can take an answer off the projector; it stays hidden after a reload, and can come back.
+  await host.getByRole('button', {name: 'Hide “Fun”'}).click();
+  await expect(host.getByRole('listitem', {name: 'Fun: 2'})).toHaveCount(0);
+  await host.reload();
+  await expect(host.getByRole('button', {name: 'Show 1 hidden answer'})).toBeVisible();
+  await expect(host.getByRole('listitem', {name: 'Fun: 2'})).toHaveCount(0);
+  await host.getByRole('button', {name: 'Show 1 hidden answer'}).click();
+  await expect(host.getByRole('listitem', {name: 'Fun: 2'})).toBeVisible();
+
   // Finishing ends the session everywhere and shows saved results.
   await host.getByRole('button', {name: 'Finish and show results'}).click();
   await expect(host.getByRole('heading', {name: 'Results'})).toBeVisible();

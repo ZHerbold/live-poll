@@ -164,3 +164,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .cloud-empty { padding: 2rem 0; }
 .open-answer { display: flex; gap: 0.5rem; }
 .open-answer button { white-space: nowrap; }
+/* Host only: click an answer to hide it. It crosses out on hover so the click is expected. */
+.cloud-word { all: unset; cursor: pointer; border-radius: 4px; }
+.cloud-word:hover { text-decoration: line-through 0.08em; opacity: 0.75; }
+.cloud-word:focus-visible { outline: 3px solid var(--c0); outline-offset: 3px; }
+.cloud-tools { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; font-size: 0.9375rem; }

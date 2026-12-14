@@ -26,7 +26,7 @@ Stretch goals, added after the core was done (all four from the assignment):
 | **Correct answers and points** | The builder marks the right choice, or none for an opinion poll. When time runs out, everyone has voted, or the host clicks **Show answer**, the right bar gets a ✓ and each phone shows "Correct!" or the answer. A right answer earns 500–1000 points, more for answering fast; it's a flat 1000 with no timer. |
 | **Podium** at the end | `leaderboard()` RPC; `src/components/Podium.tsx` shows 1st to 3rd on steps, then everyone else in order. Each phone shows its own place. |
 | **Export results as CSV** | **Download results (CSV)** on a finished session: one row per answer, with whether it was right, seconds to answer, final score and place (`src/lib/csv.ts`). Cells starting with `= + - @` are escaped so a nickname can't run as a spreadsheet formula. |
-| **Open answers and a word cloud** (migration `003_open_answers.sql`) | A question can be **Open answer**: students type up to 40 characters and the projector shows a live word cloud (`src/components/WordCloud.tsx`), with answers grouped ignoring case and spacing. Open answers aren't scored. |
+| **Open answers and a word cloud** (migration `003_open_answers.sql`) | A question can be **Open answer**: students type up to 40 characters and the projector shows a live word cloud (`src/components/WordCloud.tsx`), with answers grouped ignoring case and spacing. Open answers aren't scored. The host can click an answer to hide it from the projector, and bring hidden answers back; this is saved in the host's browser, since phones never show the cloud. |
 
 Choice colors match between the projector bars and the students' buttons.
 
@@ -93,6 +93,7 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 - A refresh doesn't allow a second vote.
 - The host closes voting on an opinion poll, and late votes are refused.
 - On an open question, both students' answers fill the word cloud live, grouped as one word.
+- The host hides an answer, it stays hidden after a reload, and it comes back with **Show hidden answers**.
 - The podium ranks both students at the end.
 - The host downloads the results as CSV, and the test reads the file.
 - The saved results reopen from the host home page.
