@@ -12,7 +12,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({children}: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${body.variable} ${display.variable}`}>
+    // The saved theme is applied before the page first paints, so it never flashes the other one.
+    <html lang="en" className={`${body.variable} ${display.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{__html: `if(localStorage.getItem('poll-theme')==='light')document.documentElement.dataset.theme='light'`}} />
+      </head>
       <body>{children}</body>
     </html>
   );

@@ -1,5 +1,5 @@
 'use client';
-import {useCallback, useEffect, useState} from 'react';
+import {startTransition, useCallback, useEffect, useRef, useState, ViewTransition} from 'react';
 import Link from 'next/link';
 import {useParams} from 'next/navigation';
 import QRCode from 'qrcode';
@@ -10,7 +10,13 @@ import {cloud, tally} from '@/lib/tally';
 import {toCsv} from '@/lib/csv';
 import {Bars} from '@/components/Bars';
 import {WordCloud} from '@/components/WordCloud';
-import {Podium, placeName} from '@/components/Podium';
+import {Podium} from '@/components/Podium';
+import {Leaderboard} from '@/components/Leaderboard';
+import {LobbyNames} from '@/components/LobbyNames';
+import {ThemeToggle} from '@/components/ThemeToggle';
+import {QuestionImage} from '@/components/QuestionImage';
+import {Countdown} from '@/components/Countdown';
+import {applause, chime, isMuted, setMuted, tick, unlockSound} from '@/lib/sound';
 import type {Participant, PollSession, Question, Response, Standing} from '@/lib/types';
 
 export default function HostSession() {
@@ -42,8 +48,13 @@ export default function HostSession() {
   }, []);
   const toggleFullScreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 
+  // As on the phones: only the newest of overlapping loads applies, all at once.
+  const latest = useRef(0);
+  const shownScreen = useRef('');
   const load = useCallback(async () => {
+    const ticket = ++latest.current;
     const {data: s, error} = await supabase.from('poll_sessions').select('*, quizzes(title)').eq('id', id).maybeSingle();
+    if (ticket !== latest.current) return;
     if (error) return setError(error.message);
     if (!s) return setSession(null);
     const [qs, keys, ps, rs, board] = await Promise.all([
@@ -53,15 +64,23 @@ export default function HostSession() {
       supabase.from('responses').select('question_id, participant_id, choice, answer, elapsed_ms').eq('session_id', id),
       supabase.rpc('leaderboard', {p_session: id}),
     ]);
+    if (ticket !== latest.current) return;
     const failed = [qs, keys, ps, rs, board].find(r => r.error);
     if (failed?.error) return setError(failed.error.message);
-    setSession(s);
-    setTitle(s.quizzes.title);
-    setQuestions(qs.data!);
-    setAnswers(new Map(keys.data!.map(k => [k.question_id, k.correct])));
-    setPeople(ps.data!);
-    setVotes(rs.data!);
-    setStandings(board.data!);
+    // Fetch every picture now, so each question's shows the moment it opens.
+    for (const q of qs.data as Question[]) if (q.image_path) new Image().src = imageUrl(q.image_path);
+    const apply = () => {
+      setSession(s);
+      setTitle(s.quizzes.title);
+      setQuestions(qs.data!);
+      setAnswers(new Map(keys.data!.map(k => [k.question_id, k.correct])));
+      setPeople(ps.data!);
+      setVotes(rs.data!);
+      setStandings(board.data!);
+    };
+    // A new screen (lobby, next question, results) crossfades in; votes and joins just update in place.
+    const screen = `${s.status}:${s.current_question_id}`;
+    if (screen !== shownScreen.current) { shownScreen.current = screen; startTransition(apply); } else apply();
   }, [id]);
 
   // Votes and joins arrive over Supabase Realtime: nobody refreshes.
@@ -102,6 +121,37 @@ export default function HostSession() {
     }
   };
   const reveal = useCallback(() => act(supabase.from('poll_sessions').update({revealed: true}).eq('id', id)), [act, id]);
+
+  // Sound: browsers allow audio only after a click on the page, so the host's first click switches it on.
+  const [muted, setMutedState] = useState(false);
+  useEffect(() => {
+    setMutedState(isMuted());
+    addEventListener('pointerdown', unlockSound, {once: true});
+    return () => removeEventListener('pointerdown', unlockSound);
+  }, []);
+  useEffect(() => { if (open && left !== null && left > 0 && left <= 5) tick(); }, [open, left]);
+  // Chime when an answer is shown and applaud the podium, but only for changes seen live, not on a reload.
+  const seen = useRef<{revealed?: boolean; status?: string}>({});
+  useEffect(() => {
+    if (!session) return;
+    const before = seen.current;
+    if (before.status !== undefined) {
+      if (session.revealed && !before.revealed && session.status === 'live') chime();
+      if (session.status === 'ended' && before.status === 'live' && answers.size > 0) applause(2.3);   // as 1st place rises
+    }
+    seen.current = {revealed: session.revealed, status: session.status};
+  }, [session, answers.size]);
+
+  // Everyone's place after each scored question, kept in this browser, so the leaderboard can show who moved.
+  const placesKey = `poll-places-${id}`;
+  const [places, setPlaces] = useState<Record<string, Record<string, number>>>(() =>
+    typeof window === 'undefined' ? {} : JSON.parse(localStorage.getItem(placesKey) ?? '{}'));
+  useEffect(() => {
+    if (!current || !session?.revealed || !answers.has(current.id) || places[current.id] || standings.length === 0) return;
+    const next = {...places, [current.id]: Object.fromEntries(standings.map(s => [s.nickname, s.place]))};
+    setPlaces(next);
+    localStorage.setItem(placesKey, JSON.stringify(next));
+  }, [current, session?.revealed, answers, places, standings, placesKey]);
 
   // Show the answer by itself when time runs out or everyone has voted.
   useEffect(() => {
@@ -162,7 +212,7 @@ export default function HostSession() {
 
   return (
     <main className={`stage${presenting ? ' presenting' : ''}`}>
-      <header className="topbar">
+      <header className="topbar" style={{viewTransitionName: 'stage-header'}}>
         <Link href="/host" className="brand">Live Poll</Link>
         <span className="muted">{title}</span>
         <span className="spacer" />
@@ -175,6 +225,9 @@ export default function HostSession() {
       </header>
       {error && <p role="alert" className="notice">{error}</p>}
 
+      <ViewTransition key={`${session.status}:${session.current_question_id}:${boardFor === session.current_question_id}`}
+        enter="screen-in" exit="screen-out" default="none">
+      <div className="screen">
       {session.status === 'lobby' && (
         <>
           <div className="join-row">
@@ -182,46 +235,39 @@ export default function HostSession() {
               <p className="join-hint">Go to <strong>{origin}</strong> and enter</p>
               <p className="code" aria-label={`Join code ${session.code.split('').join(' ')}`}>{session.code}</p>
             </div>
-            {qr && <figure className="qr"><img src={qr} alt="QR code that opens the join page with this code filled in" /><figcaption className="muted">or scan to join</figcaption></figure>}
+            {/* The QR frame is there from the start (the code is drawn a moment later), so nothing shifts when it appears. */}
+            <figure className="qr">
+              {qr ? <img src={qr} alt="QR code that opens the join page with this code filled in" /> : <span className="qr-blank" />}
+              <figcaption className="muted">or scan to join</figcaption>
+            </figure>
           </div>
           <h2>{people.length} {people.length === 1 ? 'person has' : 'people have'} joined</h2>
-          <ul className="nicknames" aria-live="polite">{people.map(p => (
-            <li key={p.user_id}>{p.nickname} <button className="link remove" aria-label={`Remove ${p.nickname}`} onClick={() => remove(p)}>×</button></li>
-          ))}</ul>
+          <LobbyNames people={people} onRemove={remove} />
         </>
       )}
 
       {session.status === 'live' && current && boardFor === current.id && (
-        <section className="ranking" aria-label="Leaderboard">
-          <h1>Leaderboard</h1>
-          <p className="muted">After question {index + 1} of {questions.length}</p>
-          <ol>
-            {standings.slice(0, 10).map(s => (
-              <li key={s.nickname} aria-label={`${placeName(s.place)}: ${s.nickname}, ${s.score.toLocaleString()} points`}>
-                <span>{placeName(s.place)}</span><strong>{s.nickname}</strong><span>{s.score.toLocaleString()}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <Leaderboard standings={standings} after={index + 1} of={questions.length}
+          previous={questions.slice(0, index).reverse().map(q => places[q.id]).find(Boolean) ?? null} />
       )}
 
       {session.status === 'live' && current && boardFor !== current.id && (
         <>
           <div className="question-head">
             <p className="muted">Question {index + 1} of {questions.length}</p>
-            {left !== null && !session.revealed && (
-              <p className={`timer${left <= 5 ? ' ending' : ''}`} role="timer" aria-label={`${left} seconds left`}>{left}</p>
+            {left !== null && session.question_started_at && current.time_limit && (
+              <Countdown key={`timer-${current.id}`} startedAt={session.question_started_at} limit={current.time_limit} left={left} hidden={session.revealed} />
             )}
           </div>
           <h1 className="prompt">{current.prompt}</h1>
-          {current.image_path && <img className="question-image" src={imageUrl(current.image_path)} alt={current.image_alt ?? ''} />}
+          {current.image_path && <QuestionImage key={current.id} path={current.image_path} alt={current.image_alt} />}
           {current.kind === 'open'
             ? openCloud(current)
             : <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)}
                 correct={session.revealed ? answer : null} />}
           <div className="answer-progress">
             <span className="bar-track" aria-hidden>
-              <span className="bar-fill" style={{width: `${people.length ? Math.min(100, voted / people.length * 100) : 0}%`}} />
+              <span className="bar-fill" style={{'--fill': people.length ? Math.min(1, voted / people.length) : 0} as React.CSSProperties} />
             </span>
             <p aria-live="polite">
               {voted} of {people.length} {current.kind === 'open' ? 'answered' : 'voted'}{session.revealed && ', voting closed'}
@@ -260,19 +306,24 @@ export default function HostSession() {
           </footer>
         </>
       )}
+      </div>
+      </ViewTransition>
 
       {session.status !== 'ended' && (
-        <footer className="stage-foot">
+        <footer className="stage-foot" style={{viewTransitionName: 'stage-foot'}}>
+          {/* The main button comes first so it never moves when the buttons beside it change. */}
+          <button className="primary" onClick={() => act(supabase.rpc('advance', {p_session: id}))}>
+            {session.status === 'lobby' ? 'Start first question' : isLast ? 'Finish and show results' : 'Next question'}
+          </button>
           {session.status === 'live' && current && session.revealed && scored && standings.length > 0 && (
-            <button onClick={() => setBoardFor(boardFor === current.id ? null : current.id)}>
+            <button onClick={() => startTransition(() => setBoardFor(boardFor === current.id ? null : current.id))}>
               {boardFor === current.id ? 'Back to the question' : 'Show leaderboard'}
             </button>
           )}
           {open && <button onClick={reveal}>{answer === null ? 'Close voting' : 'Show answer'}</button>}
-          <button className="primary" onClick={() => act(supabase.rpc('advance', {p_session: id}))}>
-            {session.status === 'lobby' ? 'Start first question' : isLast ? 'Finish and show results' : 'Next question'}
-          </button>
           <span className="spacer" />
+          <ThemeToggle />
+          <button aria-pressed={!muted} onClick={() => { setMuted(!muted); setMutedState(!muted); }}>{muted ? 'Sound off' : 'Sound on'}</button>
           <button onClick={toggleFullScreen}>{presenting ? 'Exit full screen' : 'Full screen'}</button>
           {session.status === 'live' && people.length > 0 && (
             <details className="people">

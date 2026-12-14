@@ -67,7 +67,7 @@ export default function QuizStats() {
                 <td>{r.answers}</td>
                 <td>
                   {r.correctShare === null ? <span className="muted">{r.question.kind === 'open' ? 'Open answer' : r.answers ? 'Opinion poll' : '–'}</span> : (
-                    <span className="share"><span className="bar-track" aria-hidden><span className="bar-fill" style={{width: percent(r.correctShare)}} /></span>{percent(r.correctShare)}</span>
+                    <span className="share"><span className="bar-track" aria-hidden><span className="bar-fill" style={{'--fill': r.correctShare} as React.CSSProperties} /></span>{percent(r.correctShare)}</span>
                   )}
                 </td>
                 <td>{r.avgSeconds === null ? '–' : `${r.avgSeconds.toFixed(1)} s`}</td>

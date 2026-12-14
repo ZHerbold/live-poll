@@ -11,14 +11,43 @@
   --c4: #f4b183;          /* orange */
   --c5: #c7b3ee;          /* lilac */
   --danger: #ff8f80;
+  --ink: #1a2a24;          /* text on a colored fill (buttons, podium, verdict) */
+  --notice-bg: #3b2f1a; --notice-line: #806a35;
+  /* Chalk dust: a faint grain, drawn once and never animated. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --smudge: rgba(255, 255, 255, 0.035);
   --radius: 10px;
+  /* Motion: quick to start, soft to land. Only transform and opacity ever animate. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
   color-scheme: dark;
 }
 
+/* Whiteboard theme, for bright rooms where a projector washes out dark colors: marker colors dark enough
+   to read on white, and white text on colored fills. Set on <html> before the first paint (see layout.tsx). */
+[data-theme='light'] {
+  --board: #f6f5f0; --board-dark: #e7e5da; --board-line: #c9c4b3;
+  --chalk: #1f2a26; --dust: #55625c;
+  --c0: #9a5b00; --c1: #b0245c; --c2: #1a5fa8; --c3: #2d7a3e; --c4: #b8430f; --c5: #6b3fa0;
+  --danger: #b3261e; --ink: #ffffff;
+  --notice-bg: #fdf3d8; --notice-line: #d9b45a;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --smudge: rgba(0, 0, 0, 0.025);
+  color-scheme: light;
+}
+/* Switching themes crossfades the whole page. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: var(--ease-in-out); }
+
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--board); color: var(--chalk); font: 1.0625rem/1.5 var(--font-body), system-ui, sans-serif; }
-h1, h2, .brand, .code, .prompt, .bar-count, .timer, .step-block, .step-score { font-family: var(--font-display), var(--font-body), sans-serif; }
+html { background: var(--board); }
+body { min-height: 100dvh; }
+/* The board: grain plus two soft eraser smudges. Scrolls with the page (fixed backgrounds repaint on scroll). */
+body { background: var(--grain), radial-gradient(60rem 30rem at 15% 0%, var(--smudge), transparent 70%),
+    radial-gradient(50rem 30rem at 90% 100%, var(--smudge), transparent 70%), var(--board);
+  color: var(--chalk); font: 1.0625rem/1.5 var(--font-body), system-ui, sans-serif; }
+h1, h2, .brand, .code, .prompt, .bar-count, .step-block, .step-score { font-family: var(--font-display), var(--font-body), sans-serif; }
 h1 { font-size: 2rem; line-height: 1.15; margin: 1.5rem 0 1rem; }
 h2 { font-size: 1.25rem; margin: 0 0 0.75rem; }
 a { color: var(--c2); }
@@ -33,7 +62,7 @@ button {
   background: transparent; border: 1px solid var(--board-line); border-radius: var(--radius);
 }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
-.primary { background: var(--c0); border-color: var(--c0); color: var(--board-dark); font-weight: 700; }
+.primary { background: var(--c0); border-color: var(--c0); color: var(--ink); font-weight: 700; }
 .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--board-line)); }
 .button-link { display: inline-block; padding: 0.625rem 1rem; border-radius: var(--radius); text-decoration: none; }
 .link { background: none; border: 0; padding: 0; color: var(--c2); text-decoration: underline; }
@@ -44,7 +73,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .stack { display: grid; gap: 1rem; }
 .stack label { display: grid; gap: 0.3rem; font-weight: 700; }
 .row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
-.notice { background: #3b2f1a; border: 1px solid #806a35; border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0; }
+.notice { background: var(--notice-bg); border: 1px solid var(--notice-line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0; }
 
 /* Narrow pages: join, sign-in, student play */
 .narrow, .auth { max-width: 26rem; margin: 0 auto; padding: 10vh 1.25rem 3rem; }
@@ -71,7 +100,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .code.small { font-size: 1.75rem; margin: 0; }
 .join-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 3rem; }
 .qr { margin: 0 0 1.5rem; text-align: center; }
-.qr img { display: block; width: clamp(9rem, 18vw, 15rem); height: auto; border-radius: var(--radius); image-rendering: pixelated; }
+.qr img, .qr-blank { display: block; width: clamp(9rem, 18vw, 15rem); aspect-ratio: 1; height: auto; border-radius: var(--radius); image-rendering: pixelated; }
+.qr img { animation: fade-in-only 300ms var(--ease-out) both; }
+.qr-blank { background: var(--board-dark); }
 .prompt { font-size: clamp(1.75rem, 4vw, 3.25rem); line-height: 1.15; margin: 0.5rem 0 1.5rem; max-width: 30ch; }
 .nicknames { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
 .nicknames li { padding: 0.25rem 0.75rem; border: 1px dashed var(--board-line); border-radius: 999px; }
@@ -82,7 +113,11 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .people .nicknames { position: absolute; bottom: calc(100% + 0.5rem); right: 0; width: max-content; max-width: min(36rem, 80vw);
   padding: 0.75rem; background: var(--board-dark); border: 1px solid var(--board-line); border-radius: var(--radius); }
 /* Question pictures: big on the projector and phones, a thumbnail in the builder and results. */
-.question-image { display: block; max-width: 100%; max-height: 32vh; width: auto; margin: 0 0 1.5rem; border-radius: var(--radius); }
+.question-image { height: 32vh; margin: 0 0 1.5rem; }   /* fixed frame: nothing below moves when it loads */
+.narrow .question-image { height: 26vh; }
+.question-image img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; border-radius: var(--radius);
+  opacity: 0; transition: opacity 300ms var(--ease-out); }
+.question-image img.ready { opacity: 1; }
 .question-thumb { display: block; max-width: 12rem; max-height: 8rem; margin: 0.5rem 0; border-radius: var(--radius); }
 .stack .check { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; }
 .stage-foot { margin-top: auto; padding-top: 1.5rem; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
@@ -91,7 +126,12 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .bar { display: grid; grid-template-columns: minmax(8rem, 16rem) 1fr 3.5rem; gap: 1rem; align-items: center; }
 .bar-label { font-weight: 700; font-size: 1.125rem; overflow-wrap: anywhere; }
 .bar-track { height: 2.25rem; background: var(--board-dark); border-radius: 6px; overflow: hidden; }
-.bar-fill { display: block; height: 100%; background: var(--bar); border-radius: 6px; transition: width 400ms ease-out; }
+/* The fill is always full width and slides in from the left (a transform), so it moves on the GPU, not by relayout. */
+.bar-fill { display: block; width: 100%; height: 100%; background: var(--bar); border-radius: 6px;
+  transform: translateX(calc((var(--fill, 0) - 1) * 100%)); transition: transform 480ms var(--ease-out); will-change: transform;
+  /* Chalk look: grain over the color and a ragged end. Both are fixed to the bar, so its slide stays smooth. */
+  background-image: var(--grain);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H6L9 9 7 18 10 28 6 38 9 49 7 60 10 70 6 80 9 91 7 100H0Z'/%3E%3C/svg%3E") right / 10px 100% no-repeat, linear-gradient(#000 0 0) left / calc(100% - 9.5px) 100% no-repeat; }
 .bar-count { font-size: 1.75rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
 .yours { color: var(--dust); font-weight: 400; }
 .chalk-0 { --bar: var(--c0); } .chalk-1 { --bar: var(--c1); } .chalk-2 { --bar: var(--c2); }
@@ -103,14 +143,15 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   width: 100%; min-height: 3.5rem; text-align: left; font-weight: 700; font-size: 1.125rem;
   background: var(--board-dark); border: 2px solid var(--bar); border-left-width: 0.75rem;
 }
-.choice[aria-pressed='true'] { background: var(--bar); color: var(--board-dark); }
+.choice[aria-pressed='true'] { background: var(--bar); color: var(--ink); }
 .waiting { font-size: 1.5rem; }
 
 @media (max-width: 40rem) {
   .bar { grid-template-columns: 1fr 2.5rem; }
   .bar-track { grid-column: 1 / -1; grid-row: 2; }
 }
-@media (prefers-reduced-motion: reduce) { .bar-fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bar-fill { transition-duration: 200ms; } }
+.bar-count, .step-score, .ranking, .answer-progress p, .verdict { font-variant-numeric: tabular-nums; }
 
 /* On the projector, bars grow with the screen. */
 .stage .bars { gap: clamp(0.875rem, 2.5vh, 1.5rem); max-width: none; }
@@ -124,14 +165,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .stack .row > label { flex: 1 1 12rem; }
 .right-answer { color: var(--c3); font-weight: 700; }
 
-/* Countdown: a big chalk number that turns pink for the last five seconds. */
 .question-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.timer {
-  font-size: clamp(3rem, 7vw, 5.5rem); font-weight: 800; line-height: 1; margin: 0.5rem 0 0;
-  font-variant-numeric: tabular-nums; color: var(--c0);
-}
-.timer.small { font-size: 2.75rem; margin: 0 0 0.25rem; }
-.timer.ending { color: var(--c1); }
 
 /* Full-screen projector mode: no chrome, bigger type; the host's buttons appear on hover or keyboard focus. */
 .presenting .topbar > .brand, .presenting .topbar > .brand + .muted { visibility: hidden; }
@@ -143,8 +177,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Leaderboard between questions: big rows, the leader in yellow chalk. */
 .ranking ol { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; gap: 0.5rem; max-width: 52rem; }
-.ranking li { display: grid; grid-template-columns: 5rem 1fr auto; gap: 1rem; align-items: baseline; padding: 0.5rem 1rem;
+.ranking li { display: grid; grid-template-columns: 5rem 1fr 4rem auto; gap: 1rem; align-items: baseline; padding: 0.5rem 1rem;
   background: var(--board-dark); border-radius: var(--radius); font-size: clamp(1.25rem, 2.6vw, 2.25rem); }
+.ranking li { transition: color 400ms var(--ease-out); }
 .ranking li:first-child { color: var(--c0); }
 .ranking li > :last-child { font-variant-numeric: tabular-nums; }
 
@@ -158,18 +193,112 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .stats .most-missed th { color: var(--c1); }
 .stats .tag { margin-left: 0.5rem; padding: 0.1rem 0.5rem; border: 1px solid currentColor; border-radius: 999px; font-size: 0.75rem; }
 
+/* Screen changes (lobby → question → next → results) crossfade with a small rise. The old screen leaves
+   quickly; the new one starts fading in before it's gone, so there's never a blank frame. */
+.screen { flex: 1; display: flex; flex-direction: column; }
+::view-transition { pointer-events: none; }
+::view-transition-old(.screen-out) { animation: 200ms var(--ease-in-out) both vt-fade-out, 200ms var(--ease-in-out) both vt-lift-out; }
+::view-transition-new(.screen-in) { animation: 300ms var(--ease-out) 80ms both vt-fade-in, 440ms var(--ease-out) both vt-rise-in; }
+::view-transition-group(stage-header), ::view-transition-group(stage-foot) { animation-duration: 300ms; animation-timing-function: var(--ease-out); }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-rise-in { from { transform: translateY(16px); } }
+@keyframes vt-lift-out { to { transform: translateY(-8px); } }
+/* Phone answers arrive one after another. */
+@keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+.choices li { animation: pop-in 360ms var(--ease-out) both; animation-delay: calc(80ms + var(--i, 0) * 60ms); }
+/* Things that appear within a screen fade in rather than popping. */
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } }
+.leaders, .verdict, .cloud-tools { animation: fade-up 320ms var(--ease-out) both; }
+.bar { transition: opacity 360ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  /* Keep gentle fades, drop the movement. */
+  ::view-transition-old(.screen-out) { animation: 160ms ease both vt-fade-out; }
+  ::view-transition-new(.screen-in) { animation: 240ms ease 60ms both vt-fade-in; }
+  .choices li, .leaders, .verdict, .cloud-tools { animation-name: fade-in-only; }
+}
+@keyframes fade-in-only { from { opacity: 0; } }
+
+/* Vote pulse: the bar flashes brighter and its number gives a little bump. */
+.bar-track { position: relative; }
+.bar-glow { position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: color-mix(in srgb, var(--bar) 30%, transparent); box-shadow: inset 0 0 0 2px var(--bar);
+  opacity: 0; animation: glow 750ms var(--ease-out); }
+@keyframes glow { from { opacity: 1; } }
+.bump { display: inline-block; animation: bump 420ms var(--ease-pop); }
+@keyframes bump { from { transform: scale(1.4); } }
+.settled { animation: none; }
+@media (prefers-reduced-motion: reduce) { .bump { animation: none; } }
+
+/* Countdown ring: drains smoothly; turns pink for the last five seconds; fades away (keeping its space) at the reveal. */
+.countdown { position: relative; width: clamp(5.5rem, 10vw, 8rem); aspect-ratio: 1; display: grid; place-items: center;
+  color: var(--c0); transition: color 400ms var(--ease-out), opacity 300ms var(--ease-out); }
+.countdown.small { width: 4.5rem; margin: 0 0 0.25rem; }
+.countdown svg { position: absolute; inset: 0; rotate: -90deg; }
+.countdown circle { fill: none; stroke-width: 7; }
+.countdown .ring-track { stroke: var(--board-line); }
+.countdown .ring { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 1; animation: drain linear both; }
+@keyframes drain { to { stroke-dashoffset: -1; } }
+.countdown span { font-family: var(--font-display), sans-serif; font-weight: 800; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1;
+  font-variant-numeric: tabular-nums; }
+.countdown.small span { font-size: 1.75rem; }
+.countdown.ending { color: var(--c1); }
+.countdown.gone { opacity: 0; }
+
+/* Phone verdict: the whole screen fades to mint or pink; the card settles in; tap fades it away. */
+.verdict-screen { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 1.5rem; text-align: center;
+  color: var(--ink); background: var(--c3); animation: fade-in-only 360ms var(--ease-out) both;
+  transition: opacity 300ms var(--ease-out); cursor: pointer; }
+.verdict-screen.wrong { background: var(--c1); }
+.verdict-screen.closed { opacity: 0; pointer-events: none; }
+.verdict-card { position: relative; display: grid; gap: 0.5rem; animation: settle 520ms var(--ease-pop) 80ms both; }
+@keyframes settle { from { opacity: 0; transform: scale(0.85) translateY(12px); } }
+.verdict-card p { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.verdict-word { font-family: var(--font-display), sans-serif; font-size: clamp(2.5rem, 12vw, 4rem) !important; font-weight: 800; line-height: 1; }
+.verdict-points { font-variant-numeric: tabular-nums; font-size: 1.75rem !important; }
+.verdict-hint { justify-self: center; margin-top: 1rem; border-color: currentColor; color: inherit; opacity: 0.75; font-size: 0.9375rem; }
+.verdict-screen .chalk-burst { top: 20%; }
+.verdict-screen .fleck { background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .verdict-card { animation-name: fade-in-only; } }
+
+/* Join page: the dice sits beside the nickname and gives a little roll when tapped. */
+.nickname-row { display: flex; gap: 0.5rem; align-items: end; }
+.nickname-row label { flex: 1; }
+.dice { height: 2.875rem; }
+.dice { flex: none; width: 3rem; font-size: 1.375rem; padding: 0; }
+.dice.rolled span { display: inline-block; animation: roll 480ms var(--ease-out); }
+@keyframes roll { from { transform: rotate(-200deg) scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { .dice.rolled span { animation: none; } }
+
+/* Rank arrows fade in once the rows have moved. */
+.ranking .move { font-size: 0.6em; font-weight: 700; opacity: 0; transition: opacity 400ms var(--ease-out) 300ms; justify-self: end; }
+.ranking .move.shown { opacity: 1; }
+.ranking .move.up { color: var(--c3); }
+.ranking .move.down { color: var(--c1); }
+
+/* "Waiting for the host…": three chalk dots that breathe one after another. */
+.dots span { display: inline-block; animation: breathe 1.4s var(--ease-in-out) infinite; }
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes breathe { 0%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-0.15em); } }
+@media (prefers-reduced-motion: reduce) { .dots span { animation-name: fade-pulse; } @keyframes fade-pulse { 40% { opacity: 1; } 0%, 100% { opacity: 0.3; } } }
+
 /* Answer shown: the right bar keeps its color, the rest fade back into the board. */
 .bars.answered .bar:not(.is-correct) { opacity: 0.4; }
 .bar.is-correct .bar-label { color: var(--c3); }
 .tick { color: var(--c3); }
 .choice.is-correct { border-color: var(--c3); box-shadow: 0 0 0 3px var(--c3); }
+/* The ✓ sits at the button's right edge, so the answer text doesn't move when it appears. */
+.choice { position: relative; padding-right: 2.75rem; }
+.choice .tick { position: absolute; right: 1rem; top: 50%; translate: 0 -50%; animation: fade-in-only 300ms var(--ease-out); }
 .verdict { margin-top: 1rem; font-size: 1.25rem; font-weight: 700; }
 
 /* Running leaders strip under a shown answer. */
 /* How many have answered: a white bar so it can't be mistaken for a choice's bar. */
 .answer-progress { --bar: var(--chalk); display: grid; grid-template-columns: 1fr auto; gap: 1.25rem; align-items: center; max-width: 60rem; margin-top: 1.5rem; }
 .answer-progress .bar-track { height: clamp(1rem, 2.5vh, 1.5rem); }
-.answer-progress p { margin: 0; font-size: clamp(1.25rem, 2.5vw, 1.75rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Fixed width, so the bar doesn't shrink when the text grows to "2 of 2 voted, voting closed". */
+.answer-progress p { width: 18em; max-width: 45vw; margin: 0; font-size: clamp(1.25rem, 2.5vw, 1.75rem); font-weight: 700; font-variant-numeric: tabular-nums; }
 .leaders {display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; list-style: none; padding: 0; margin: 1.5rem 0 0; color: var(--dust); font-size: 1.125rem; }
 .leaders strong { color: var(--chalk); }
 
@@ -180,7 +309,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .step-score { color: var(--dust); font-size: clamp(0.875rem, 1.6vw, 1.25rem); }
 .step-block {
   width: 100%; display: grid; place-items: center; font-weight: 800; font-size: clamp(1.75rem, 4vw, 3.5rem);
-  color: var(--board-dark); border-radius: var(--radius) var(--radius) 0 0;
+  color: var(--ink); border-radius: var(--radius) var(--radius) 0 0;
 }
 .step-1 .step-block { height: clamp(7rem, 22vh, 13rem); background: var(--c0); }
 .step-2 .step-block { height: clamp(5rem, 15vh, 9rem); background: var(--c2); }
@@ -188,11 +317,26 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .standings { list-style: none; padding: 0; margin: -1rem auto 2.5rem; max-width: 30rem; display: grid; gap: 0.25rem; }
 .standings li { display: grid; grid-template-columns: 3.5rem 1fr auto; padding: 0.375rem 0.75rem; background: var(--board-dark); border-radius: var(--radius); }
 .narrow .podium { margin-top: 2rem; }
-@media (prefers-reduced-motion: no-preference) {
-  .step-block { animation: rise 600ms ease-out both; transform-origin: bottom; }
-  .step-1 .step-block { animation-delay: 300ms; }
-  @keyframes rise { from { transform: scaleY(0); } }
+/* Drumroll: 3rd, then 2nd, a pause, then 1st. Each block rises, then its name and score fade up. */
+.step { --at: 200ms; }
+.step-2 { --at: 1100ms; }
+.step-1 { --at: 2300ms; }
+.step-block { position: relative; transform-origin: bottom; animation: rise 650ms var(--ease-out) var(--at) both; }
+.step-name, .step-score { animation: fade-up 420ms var(--ease-out) calc(var(--at) + 380ms) both; }
+.standings { animation: fade-up 420ms var(--ease-out) 3000ms both; }
+@keyframes rise { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { .step-block { animation-name: fade-in-only; } }
+
+/* Chalk dust: flecks fly out from the middle and fade. */
+.chalk-burst { position: absolute; left: 50%; top: 30%; width: 0; height: 0; pointer-events: none; }
+.fleck { position: absolute; border-radius: 2px; background: var(--bar); opacity: 0;
+  animation: fleck 1100ms var(--ease-out) both; }
+@keyframes fleck {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(0.4); }
+  70% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(1); }
 }
+@media (prefers-reduced-motion: reduce) { .chalk-burst { display: none; } }
 
 /* Word cloud for open answers: chalk words, sized by how many gave them. */
 .cloud {

@@ -16,15 +16,36 @@ async function joinAs(page: Page, code: string, nickname: string) {
 // SHOT=<folder> npm run test:e2e saves screenshots of the host's screen along the way, for checking layouts by eye.
 const shot = async (page: Page, name: string) => { if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/${name}.png`}); };
 
+// Smoothness check: record every layout shift (content jumping) that wasn't caused by a click or key press.
+type Shift = {value: number; nodes: string[]};
+async function newPage(browser: import('@playwright/test').Browser) {
+  const page = await (await browser.newContext()).newPage();
+  page.on('console', m => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 400)); });
+  page.on('pageerror', e => console.log('page error:', e.message.slice(0, 400)));
+  await page.addInitScript(() => {
+    const w = window as unknown as {__shifts: Shift[]};
+    w.__shifts = [];
+    new PerformanceObserver(list => {
+      type Source = {node?: Element; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly};
+      for (const e of list.getEntries() as unknown as {value: number; hadRecentInput: boolean; sources?: Source[]}[]) {
+        if (!e.hadRecentInput) w.__shifts.push({value: e.value, nodes: (e.sources ?? []).map(s =>
+          `${s.node?.nodeName}.${s.node?.className} "${s.node?.textContent?.slice(0, 30)}" ${s.previousRect.x},${s.previousRect.y}→${s.currentRect.x},${s.currentRect.y}`)});
+      }
+    }).observe({type: 'layout-shift', buffered: true});
+  });
+  return page;
+}
+const shifts = (page: Page) => page.evaluate(() => (window as unknown as {__shifts: Shift[]}).__shifts);
+
 // A 1×1 PNG, for the question-picture upload.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 const bar = (page: Page, choice: string) => page.getByRole('listitem', {name: new RegExp(`^${choice}: `)});
 
 test('host runs a quiz; students follow live and their votes appear live', async ({browser}) => {
-  const host = await (await browser.newContext()).newPage();
-  const sam = await (await browser.newContext()).newPage();
-  const kim = await (await browser.newContext()).newPage();
+  const host = await newPage(browser);
+  const sam = await newPage(browser);
+  const kim = await newPage(browser);
 
   // Host signs up (the same accounts work on the Kanban board) and builds a two-question quiz:
   // a scored, timed question and an untimed opinion poll.
@@ -62,6 +83,14 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByLabel('Time limit').selectOption({label: 'No limit'});
   await host.getByRole('button', {name: 'Add question'}).click();
   await expect(host.getByText('Open answer, word cloud')).toBeVisible();
+  // A last scored question, so the leaderboard has an earlier order to compare against.
+  await host.getByLabel('Question', {exact: true}).fill('Which one is a database?');
+  await host.getByLabel('Question type').selectOption('choice');
+  await host.getByLabel('Choices, one per line (2 to 6)').fill('Postgres\nPhotoshop');
+  await host.getByLabel('Correct answer').selectOption({label: 'A. Postgres'});
+  await host.getByLabel('Time limit').selectOption({label: 'No limit'});
+  await host.getByRole('button', {name: 'Add question'}).click();
+  await expect(host.getByText('Which one is a database?')).toBeVisible();
   await shot(host, 'builder');
   await host.getByRole('button', {name: 'Start session'}).click();
   const code = (await host.locator('p.code').textContent())!.trim();
@@ -120,17 +149,21 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes, correct answer');
   await expect(host.getByText('2 of 2 voted, voting closed')).toBeVisible();
   await expect(sam.getByText(/^Correct! You’re 1st|^Correct! You’re 2nd/)).toBeVisible();
+  await expect(sam.locator('.verdict-screen')).toContainText(/Correct!.*points/);   // the full-screen verdict, with the score counting up
+  await shot(sam, 'phone-verdict');
   // The host can put the standings so far on the projector, then go back.
   await host.getByRole('button', {name: 'Show leaderboard'}).click();
   await expect(host.getByRole('listitem', {name: /^1st: (Sam|Kim), [\d,]+ points$/})).toBeVisible();
-  await shot(host, 'leaderboard');
+  const leader = (await host.getByRole('listitem', {name: /^1st: /}).getAttribute('aria-label'))!.match(/^1st: (\w+)/)![1];
+  const trailer = leader === 'Sam' ? 'Kim' : 'Sam';
+  await expect(host.locator('.ranking .move:not(:empty)')).toHaveCount(0);   // nothing earlier to compare with
   await host.getByRole('button', {name: 'Back to the question'}).click();
   await expect(host.getByText('2 of 2 voted, voting closed')).toBeVisible();
   await expect(sam.getByRole('button', {name: /Supabase/})).toHaveAttribute('aria-pressed', 'true');
 
   // A refresh doesn't give a second vote.
   await sam.reload();
-  await expect(sam.getByText(/^Correct!/)).toBeVisible();
+  await expect(sam.locator('.verdict-screen')).toContainText('Correct!');
   await expect(sam.getByRole('button', {name: 'Firebase'})).toBeDisabled();
 
   await host.getByRole('button', {name: 'Next question'}).click();
@@ -164,14 +197,38 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByRole('button', {name: 'Show 1 hidden answer'}).click();
   await expect(host.getByRole('listitem', {name: 'Fun: 2'})).toBeVisible();
 
+  // The last question: the student in 2nd gets it right and the leader doesn't, so they swap places.
+  await host.getByRole('button', {name: 'Next question'}).click();
+  await expect(sam.getByRole('heading', {name: 'Which one is a database?'})).toBeVisible();
+  await (leader === 'Sam' ? sam : kim).getByRole('button', {name: 'Photoshop'}).click();
+  await (leader === 'Sam' ? kim : sam).getByRole('button', {name: 'Postgres'}).click();
+  await expect(host.getByText('2 of 2 voted, voting closed')).toBeVisible();
+  await host.getByRole('button', {name: 'Show leaderboard'}).click();
+  // It opens in the old order, then the rows glide into the new one and arrows show who moved.
+  await expect(host.getByRole('listitem', {name: new RegExp(`^1st: ${trailer}, `)})).toBeVisible();
+  await expect(host.locator('.ranking .move.up.shown')).toHaveText('▲1');
+  await expect(host.locator('.ranking .move.down.shown')).toHaveText('▼1');
+  await host.waitForTimeout(900);   // let the glide and the arrows' fade finish
+  await shot(host, 'leaderboard');
+  await host.getByRole('button', {name: 'Back to the question'}).click();
+
+  // Nothing on the projector or the phones jumped around while the quiz ran.
+  for (const [who, page] of [['host', host], ['sam', sam], ['kim', kim]] as const) {
+    const list = await shifts(page);
+    console.log(`layout shift ${who}: ${list.reduce((a, s) => a + s.value, 0).toFixed(4)}`, JSON.stringify(list));
+  }
+
   // Finishing ends the session everywhere and shows saved results.
   await host.getByRole('button', {name: 'Finish and show results'}).click();
   await expect(host.getByRole('heading', {name: 'Results'})).toBeVisible();
 
-  // The podium: both got the scored question right, faster answers score more.
+  // The podium: faster right answers score more.
   await expect(host.getByRole('listitem', {name: /^1st: (Sam|Kim), [\d,]+ points$/})).toBeVisible();
   await expect(host.getByRole('listitem', {name: /^(1st|2nd): (Sam|Kim), [\d,]+ points$/})).toHaveCount(2);
   await expect(sam.getByText(/You finished (1st|2nd) of 2 with [\d,]+ points/)).toBeVisible();
+  await host.waitForTimeout(3800);   // the drumroll: 3rd, 2nd, then 1st with chalk dust
+  await shot(host, 'podium');
+  await shot(sam, 'phone-podium');
 
   // The teacher downloads every answer as a CSV for their gradebook.
   const [download] = await Promise.all([host.waitForEvent('download'), host.getByRole('button', {name: 'Download results (CSV)'}).click()]);
@@ -207,6 +264,6 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByRole('link', {name: 'Back to the quiz'}).click();
   await host.getByRole('button', {name: 'Make an editable copy'}).click();
   await expect(host.getByRole('heading', {name: `Check-in ${run} (copy)`})).toBeVisible({timeout: 20_000});   // several inserts, then a page load
-  await expect(host.getByRole('button', {name: /^Move question \d up$/})).toHaveCount(3);
-  await expect(host.getByRole('main').locator('li.right-answer')).toHaveText(/^Supabase/);   // Next keeps the old page hidden, so stay in the visible one
+  await expect(host.getByRole('button', {name: /^Move question \d up$/})).toHaveCount(4);
+  await expect(host.getByRole('main').locator('li.right-answer')).toHaveText([/^Supabase/, /^Postgres/]);   // Next keeps the old page hidden, so stay in the visible one
 });

@@ -45,6 +45,24 @@ More improvements, cards 19–28 on the board:
 | **Leaderboard between questions** | After a scored answer is shown, **Show leaderboard** puts the top 10 so far on the projector; **Back to the question** returns. |
 | **Quiz stats** | **How it went** on a quiz that has been run: for every question across all its sessions, the number of answers, the share who got it right, the average time, and which question was missed most (`src/lib/stats.ts`). |
 
+Look and feel, cards 30–44 on the board (no database changes):
+
+| Feature | How it works |
+| --- | --- |
+| **Smooth motion** | Only `transform` and `opacity` ever animate, so nothing makes the page reflow mid-animation. Bars slide (`--fill`) instead of growing in width. Space for pictures and the QR code is reserved before they load. Changing numbers use fixed-width digits. With "reduce motion" turned on, movement is replaced by short fades. The end-to-end test records every layout shift on all three screens and prints the total (about 0). |
+| **Screen changes** | Lobby → question → next question → results crossfade with a small rise, on the projector and the phones (React `<ViewTransition>`). Vote updates don't trigger it, only a new screen does. Phone answer buttons arrive one after another. |
+| **Vote pulse** | When a vote lands, that bar glows and its number gives a little bump. |
+| **Countdown ring** | The seconds sit in a ring that drains continuously (one CSS animation, started part-way through to match the database clock) and turns pink for the last five seconds (`src/components/Countdown.tsx`). |
+| **Podium drumroll** | 3rd rises, then 2nd, a pause, then 1st with a puff of chalk dust (`src/components/ChalkBurst.tsx`). Phones wait for the drumroll before showing "You finished 1st". |
+| **Full-screen verdict on phones** | After the answer is shown, the phone fades to mint (right) or pink (wrong), with the score counting up and chalk dust for a right answer. Tap to see the question (`src/components/VerdictScreen.tsx`). A vote highlights the moment it's tapped. |
+| **Phone vibration** | A short buzz on a vote, and different patterns for right and wrong (Android; iPhones don't allow it). |
+| **Random nickname** | 🎲 next to the nickname box suggests names like "Cosmic Otter". The cursor moves to the nickname once the code is complete. |
+| **Projector sound** | Ticks for the last five seconds, a chime when the answer is shown, applause as 1st place rises. Made in the browser (Web Audio, no sound files) and switched off with **Sound on** (`src/lib/sound.ts`). |
+| **Rank arrows** | The leaderboard opens in the previous order, then rows glide to their new places with ▲/▼ showing who moved. Earlier places are kept in the host's browser. |
+| **Livelier lobby** | New nicknames pop in with a wobble, and the rest glide aside when someone is removed. Phones show breathing dots while waiting. |
+| **Chalk texture** | A faint grain and eraser smudges on the board, and ragged chalk ends on the bars. Drawn once; never animated. |
+| **Whiteboard theme** | **Whiteboard** on the projector switches to a light board with darker marker colors, for bright rooms. Saved on that device, applied before the page first paints, and crossfades when switched. |
+
 ## Schema
 
 | Table | Key fields | Notes |
@@ -117,7 +135,10 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 - The host closes voting on an opinion poll, and late votes are refused.
 - On an open question, both students' answers fill the word cloud live, grouped as one word.
 - The host hides an answer, it stays hidden after a reload, and it comes back with **Show hidden answers**.
+- The phone shows the full-screen verdict with its score.
+- On a last scored question the two students swap places, and the leaderboard shows ▲1 and ▼1.
 - The podium ranks both students at the end.
+- No screen's content jumped around during the run (layout shifts are recorded and printed).
 - The host downloads the results as CSV, and the test reads the file.
 - The saved results reopen from the host home page.
 - The quiz's stats page shows both students got question 1 right.
@@ -127,7 +148,7 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 
 ## How this was built
 
-[Claude Code](https://claude.com/claude-code) (an AI coding agent, used in place of Codex) wrote the code, one milestone per commit (cards 19–28 landed together in one commit, at my request). Each milestone was a card on my Corkboard board, moved from To Do through In Progress to Done as the work happened. I reviewed each step, ran the Supabase setup, and tested it.
+[Claude Code](https://claude.com/claude-code) (an AI coding agent, used in place of Codex) wrote the code, one milestone per commit (cards 19–28, and later cards 30–44, each landed together in one commit, at my request). Each milestone was a card on my Corkboard board, moved from To Do through In Progress to Done as the work happened. I reviewed each step, ran the Supabase setup, and tested it.
 
 **What I changed or decided:**
 - Reusing Project 1's stack, Supabase project and accounts.
