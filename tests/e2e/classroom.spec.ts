@@ -1,0 +1,80 @@
+// The two-laptop test for the poll, with three browsers: a host and two students, all live.
+// Creates a throwaway host account and anonymous students in the Supabase project from .env.local.
+import {test, expect, type Page} from '@playwright/test';
+
+const run = Date.now().toString(36);
+
+async function joinAs(page: Page, code: string, nickname: string) {
+  await page.goto('/');
+  await page.getByLabel('Join code').fill(code);
+  await page.getByLabel('Nickname').fill(nickname);
+  await page.getByRole('button', {name: 'Join'}).click();
+  await expect(page.getByText(`Playing as ${nickname}`)).toBeVisible();
+}
+
+const bar = (page: Page, choice: string) => page.getByRole('listitem', {name: new RegExp(`^${choice}: `)});
+
+test('host runs a quiz; students follow live and their votes appear live', async ({browser}) => {
+  const host = await (await browser.newContext()).newPage();
+  const sam = await (await browser.newContext()).newPage();
+  const kim = await (await browser.newContext()).newPage();
+
+  // Host signs up (the same accounts work on the Kanban board) and builds a two-question quiz.
+  await host.goto('/login');
+  await host.getByRole('button', {name: 'New here? Create an account'}).click();
+  await host.getByLabel('Your name').fill('Host Test');
+  await host.getByLabel('Email').fill(`host-${run}@poll-test.dev`);
+  await host.getByLabel('Password').fill(`pw-${crypto.randomUUID()}`);
+  await host.getByRole('button', {name: 'Create account'}).click();
+  await host.getByPlaceholder('Quiz title').fill(`Check-in ${run}`);
+  await host.getByRole('button', {name: 'Create quiz'}).click();
+  for (const [prompt, choices] of [['Favorite stack?', 'Supabase\nFirebase'], ['Ready for the demo?', 'Yes\nAlmost\nNo']]) {
+    await host.getByLabel('Question').fill(prompt);
+    await host.getByLabel('Choices, one per line (2 to 6)').fill(choices);
+    await host.getByRole('button', {name: 'Add question'}).click();
+    await expect(host.getByText(prompt)).toBeVisible();
+  }
+  await host.getByRole('button', {name: 'Start session'}).click();
+  const code = (await host.locator('p.code').textContent())!.trim();
+  expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+
+  // Students join with code + nickname, no account; the host's lobby updates live.
+  await joinAs(sam, code.toLowerCase(), 'Sam');
+  await joinAs(kim, code, 'Kim');
+  await expect(host.getByRole('heading', {name: '2 people have joined'})).toBeVisible();
+  await expect(sam.getByText('Waiting for the host')).toBeVisible();
+
+  // Host opens question 1: both phones follow with no refresh.
+  await host.getByRole('button', {name: 'Start first question'}).click();
+  await expect(sam.getByRole('heading', {name: 'Favorite stack?'})).toBeVisible();
+  await expect(kim.getByRole('heading', {name: 'Favorite stack?'})).toBeVisible();
+
+  // Votes land on the host's chart live. One vote each: the other buttons lock.
+  await sam.getByRole('button', {name: 'Supabase'}).click();
+  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 1 vote');
+  await kim.getByRole('button', {name: 'Supabase'}).click();
+  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes');
+  await expect(host.getByText('2 of 2 voted')).toBeVisible();
+  await expect(sam.getByRole('button', {name: 'Firebase'})).toBeDisabled();
+  await expect(sam.getByRole('button', {name: 'Supabase'})).toHaveAttribute('aria-pressed', 'true');
+
+  // A refresh doesn't give a second vote.
+  await sam.reload();
+  await expect(sam.getByText('Vote counted')).toBeVisible();
+
+  await host.getByRole('button', {name: 'Next question'}).click();
+  await expect(kim.getByRole('heading', {name: 'Ready for the demo?'})).toBeVisible();
+  await kim.getByRole('button', {name: 'Almost'}).click();
+  await expect(bar(host, 'Almost')).toHaveAccessibleName('Almost: 1 vote');
+
+  // Finishing ends the session everywhere and shows saved results.
+  await host.getByRole('button', {name: 'Finish and show results'}).click();
+  await expect(host.getByRole('heading', {name: 'Results'})).toBeVisible();
+  await expect(sam.getByText('Thanks for voting')).toBeVisible();
+
+  // Past sessions are saved: they're listed on the host home page and their results reopen.
+  await host.goto('/host');
+  await host.getByRole('link', {name: 'Results'}).first().click();
+  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes');
+  await expect(bar(host, 'Almost')).toHaveAccessibleName('Almost: 1 vote');
+});
