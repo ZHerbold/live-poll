@@ -19,7 +19,8 @@ test('host runs a quiz; students follow live and their votes appear live', async
   const sam = await (await browser.newContext()).newPage();
   const kim = await (await browser.newContext()).newPage();
 
-  // Host signs up (the same accounts work on the Kanban board) and builds a two-question quiz.
+  // Host signs up (the same accounts work on the Kanban board) and builds a two-question quiz:
+  // a scored, timed question and an untimed opinion poll.
   await host.goto('/login');
   await host.getByRole('button', {name: 'New here? Create an account'}).click();
   await host.getByLabel('Your name').fill('Host Test');
@@ -28,9 +29,14 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByRole('button', {name: 'Create account'}).click();
   await host.getByPlaceholder('Quiz title').fill(`Check-in ${run}`);
   await host.getByRole('button', {name: 'Create quiz'}).click();
-  for (const [prompt, choices] of [['Favorite stack?', 'Supabase\nFirebase'], ['Ready for the demo?', 'Yes\nAlmost\nNo']]) {
+  for (const [prompt, choices, correct, limit] of [
+    ['Favorite stack?', 'Supabase\nFirebase', 'A. Supabase', '30 seconds'],
+    ['Ready for the demo?', 'Yes\nAlmost\nNo', 'None: opinion poll, no points', 'No limit'],
+  ]) {
     await host.getByLabel('Question').fill(prompt);
     await host.getByLabel('Choices, one per line (2 to 6)').fill(choices);
+    await host.getByLabel('Correct answer').selectOption({label: correct});
+    await host.getByLabel('Time limit').selectOption({label: limit});
     await host.getByRole('button', {name: 'Add question'}).click();
     await expect(host.getByText(prompt)).toBeVisible();
   }
@@ -48,33 +54,49 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await host.getByRole('button', {name: 'Start first question'}).click();
   await expect(sam.getByRole('heading', {name: 'Favorite stack?'})).toBeVisible();
   await expect(kim.getByRole('heading', {name: 'Favorite stack?'})).toBeVisible();
+  await expect(sam.getByRole('timer')).toBeVisible();
+  await expect(host.getByRole('timer')).toBeVisible();
 
   // Votes land on the host's chart live. One vote each: the other buttons lock.
   await sam.getByRole('button', {name: 'Supabase'}).click();
   await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 1 vote');
-  await kim.getByRole('button', {name: 'Supabase'}).click();
-  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes');
-  await expect(host.getByText('2 of 2 voted')).toBeVisible();
+  await expect(sam.getByText('Vote counted')).toBeVisible();
   await expect(sam.getByRole('button', {name: 'Firebase'})).toBeDisabled();
-  await expect(sam.getByRole('button', {name: 'Supabase'})).toHaveAttribute('aria-pressed', 'true');
+
+  // When everyone has voted, the answer shows by itself: on the projector and on each phone, with points.
+  await kim.getByRole('button', {name: 'Supabase'}).click();
+  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes, correct answer');
+  await expect(host.getByText('2 of 2 voted, voting closed')).toBeVisible();
+  await expect(sam.getByText(/^Correct! You’re 1st|^Correct! You’re 2nd/)).toBeVisible();
+  await expect(sam.getByRole('button', {name: /Supabase/})).toHaveAttribute('aria-pressed', 'true');
 
   // A refresh doesn't give a second vote.
   await sam.reload();
-  await expect(sam.getByText('Vote counted')).toBeVisible();
+  await expect(sam.getByText(/^Correct!/)).toBeVisible();
+  await expect(sam.getByRole('button', {name: 'Firebase'})).toBeDisabled();
 
   await host.getByRole('button', {name: 'Next question'}).click();
   await expect(kim.getByRole('heading', {name: 'Ready for the demo?'})).toBeVisible();
   await kim.getByRole('button', {name: 'Almost'}).click();
   await expect(bar(host, 'Almost')).toHaveAccessibleName('Almost: 1 vote');
 
+  // An opinion poll has no answer: the host closes voting, and late votes are refused.
+  await host.getByRole('button', {name: 'Close voting'}).click();
+  await expect(sam.getByText('Voting closed')).toBeVisible();
+  await expect(sam.getByRole('button', {name: 'Yes'})).toBeDisabled();
+
   // Finishing ends the session everywhere and shows saved results.
   await host.getByRole('button', {name: 'Finish and show results'}).click();
   await expect(host.getByRole('heading', {name: 'Results'})).toBeVisible();
-  await expect(sam.getByText('Thanks for voting')).toBeVisible();
+
+  // The podium: both got the scored question right, faster answers score more.
+  await expect(host.getByRole('listitem', {name: /^1st: (Sam|Kim), [\d,]+ points$/})).toBeVisible();
+  await expect(host.getByRole('listitem', {name: /^(1st|2nd): (Sam|Kim), [\d,]+ points$/})).toHaveCount(2);
+  await expect(sam.getByText(/You finished (1st|2nd) of 2 with [\d,]+ points/)).toBeVisible();
 
   // Past sessions are saved: they're listed on the host home page and their results reopen.
   await host.goto('/host');
   await host.getByRole('link', {name: 'Results'}).first().click();
-  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes');
+  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 2 votes, correct answer');
   await expect(bar(host, 'Almost')).toHaveAccessibleName('Almost: 1 vote');
 });

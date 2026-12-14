@@ -4,9 +4,11 @@ import Link from 'next/link';
 import {useParams} from 'next/navigation';
 import {supabase} from '@/lib/supabase';
 import {useUser} from '@/lib/use-user';
+import {useCountdown} from '@/lib/use-countdown';
 import {tally} from '@/lib/tally';
 import {Bars} from '@/components/Bars';
-import type {Participant, PollSession, Question, Response} from '@/lib/types';
+import {Podium} from '@/components/Podium';
+import type {Participant, PollSession, Question, Response, Standing} from '@/lib/types';
 
 export default function HostSession() {
   const {id} = useParams<{id: string}>();
@@ -14,8 +16,10 @@ export default function HostSession() {
   const [session, setSession] = useState<PollSession | null | undefined>(undefined);
   const [title, setTitle] = useState('');
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [answers, setAnswers] = useState<Map<string, number>>(new Map());
   const [people, setPeople] = useState<Participant[]>([]);
   const [votes, setVotes] = useState<Response[]>([]);
+  const [standings, setStandings] = useState<Standing[]>([]);
   const [origin, setOrigin] = useState('');
   const [error, setError] = useState('');
 
@@ -23,18 +27,22 @@ export default function HostSession() {
     const {data: s, error} = await supabase.from('poll_sessions').select('*, quizzes(title)').eq('id', id).maybeSingle();
     if (error) return setError(error.message);
     if (!s) return setSession(null);
-    const [qs, ps, rs] = await Promise.all([
+    const [qs, keys, ps, rs, board] = await Promise.all([
       supabase.from('questions').select('*').eq('quiz_id', s.quiz_id).order('position'),
+      supabase.from('answer_keys').select('question_id, correct, questions!inner(quiz_id)').eq('questions.quiz_id', s.quiz_id),
       supabase.from('participants').select('*').eq('session_id', id).order('joined_at'),
       supabase.from('responses').select('question_id, participant_id, choice').eq('session_id', id),
+      supabase.rpc('leaderboard', {p_session: id}),
     ]);
-    const failed = [qs, ps, rs].find(r => r.error);
+    const failed = [qs, keys, ps, rs, board].find(r => r.error);
     if (failed?.error) return setError(failed.error.message);
     setSession(s);
     setTitle(s.quizzes.title);
     setQuestions(qs.data!);
+    setAnswers(new Map(keys.data!.map(k => [k.question_id, k.correct])));
     setPeople(ps.data!);
     setVotes(rs.data!);
+    setStandings(board.data!);
   }, [id]);
 
   // Votes and joins arrive over Supabase Realtime: nobody refreshes.
@@ -52,19 +60,30 @@ export default function HostSession() {
     return () => { clearTimeout(timer); void supabase.removeChannel(channel); };
   }, [user, id, load]);
 
-  async function act(op: PromiseLike<{error: {message: string} | null}>) {
+  const index = questions.findIndex(q => q.id === session?.current_question_id);
+  const current = questions[index];
+  const voted = current ? votes.filter(v => v.question_id === current.id).length : 0;
+  const left = useCountdown(session?.question_started_at, current?.time_limit);
+  const open = session?.status === 'live' && !!current && !session.revealed;
+
+  const act = useCallback(async (op: PromiseLike<{error: {message: string} | null}>) => {
     const {error} = await op;
     setError(error?.message ?? '');
     await load();
-  }
+  }, [load]);
+  const reveal = useCallback(() => act(supabase.from('poll_sessions').update({revealed: true}).eq('id', id)), [act, id]);
+
+  // Show the answer by itself when time runs out or everyone has voted.
+  useEffect(() => {
+    if (open && (left === 0 || (people.length > 0 && voted >= people.length))) void reveal();
+  }, [open, left, voted, people.length, reveal]);
 
   if (!user || session === undefined) return <main className="stage"><p className="muted">Loading session…</p></main>;
   if (session === null) return <main className="page"><p>This session doesn’t exist or isn’t yours.</p><Link href="/host">Back to your quizzes</Link></main>;
 
-  const index = questions.findIndex(q => q.id === session.current_question_id);
-  const current = questions[index];
   const isLast = index === questions.length - 1;
-  const voted = current ? votes.filter(v => v.question_id === current.id).length : 0;
+  const scored = answers.size > 0;
+  const answer = current ? answers.get(current.id) ?? null : null;
 
   return (
     <main className="stage">
@@ -92,10 +111,23 @@ export default function HostSession() {
 
       {session.status === 'live' && current && (
         <>
-          <p className="muted">Question {index + 1} of {questions.length}</p>
+          <div className="question-head">
+            <p className="muted">Question {index + 1} of {questions.length}</p>
+            {left !== null && !session.revealed && (
+              <p className={`timer${left <= 5 ? ' ending' : ''}`} role="timer" aria-label={`${left} seconds left`}>{left}</p>
+            )}
+          </div>
           <h1 className="prompt">{current.prompt}</h1>
-          <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)} />
-          <p className="muted" aria-live="polite" style={{marginTop: '1rem'}}>{voted} of {people.length} voted</p>
+          <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)}
+            correct={session.revealed ? answer : null} />
+          <p className="muted" aria-live="polite" style={{marginTop: '1rem'}}>
+            {voted} of {people.length} voted{session.revealed && ', voting closed'}
+          </p>
+          {session.revealed && scored && standings.length > 0 && (
+            <ol className="leaders" aria-label="Leaders so far">
+              {standings.slice(0, 5).map(s => <li key={s.nickname}><strong>{s.nickname}</strong> {s.score.toLocaleString()}</li>)}
+            </ol>
+          )}
         </>
       )}
 
@@ -106,11 +138,12 @@ export default function HostSession() {
             {people.length} {people.length === 1 ? 'person' : 'people'} took part
             {session.ended_at && <>, ended {new Date(session.ended_at).toLocaleString()}</>}
           </p>
+          {scored && standings.length > 0 && <Podium standings={standings} />}
           <div className="stack" style={{gap: '2.5rem'}}>
             {questions.map((q, n) => (
               <section key={q.id}>
                 <h2>{n + 1}. {q.prompt}</h2>
-                <Bars choices={q.choices} counts={tally(votes, q.id, q.choices.length)} />
+                <Bars choices={q.choices} counts={tally(votes, q.id, q.choices.length)} correct={answers.get(q.id) ?? null} />
               </section>
             ))}
           </div>
@@ -119,6 +152,7 @@ export default function HostSession() {
 
       {session.status !== 'ended' && (
         <footer className="stage-foot">
+          {open && <button onClick={reveal}>{answer === null ? 'Close voting' : 'Show answer'}</button>}
           <button className="primary" onClick={() => act(supabase.rpc('advance', {p_session: id}))}>
             {session.status === 'lobby' ? 'Start first question' : isLast ? 'Finish and show results' : 'Next question'}
           </button>

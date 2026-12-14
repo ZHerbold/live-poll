@@ -16,3 +16,17 @@ test('tally counts votes per choice for one question only', () => {
 test('parseChoices takes one choice per line and drops blanks', () => {
   assert.deepEqual(parseChoices(' Yes \n\nNo\n  \nMaybe'), ['Yes', 'No', 'Maybe']);
 });
+
+import {secondsLeft} from '../src/lib/clock.ts';
+
+test('secondsLeft counts down from the limit, stops at 0, and is null without a timer', () => {
+  const start = '2026-12-14T10:00:00.000Z';
+  const t = Date.parse(start);
+  assert.equal(secondsLeft(start, 20, t), 20);
+  assert.equal(secondsLeft(start, 20, t + 100), 20);
+  assert.equal(secondsLeft(start, 20, t + 19_001), 1);
+  assert.equal(secondsLeft(start, 20, t + 60_000), 0);
+  assert.equal(secondsLeft(start, 20, t - 5_000), 20);   // a phone clock running behind
+  assert.equal(secondsLeft(start, null, t), null);
+  assert.equal(secondsLeft(null, 20, t), null);
+});

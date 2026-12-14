@@ -7,26 +7,32 @@ import {useUser} from '@/lib/use-user';
 import {parseChoices} from '@/lib/tally';
 import type {Question, Quiz} from '@/lib/types';
 
+type Draft = {prompt: string; choices: string[]; correct: number | null; time_limit: number | null};
+const TIME_LIMITS = [10, 20, 30, 60];
+
 export default function QuizBuilder() {
   const {id} = useParams<{id: string}>();
   const user = useUser();
   const router = useRouter();
   const [quiz, setQuiz] = useState<Quiz | null | undefined>(undefined);
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [answers, setAnswers] = useState<Map<string, number>>(new Map());
   const [locked, setLocked] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const [q, qs, runs] = await Promise.all([
+    const [q, qs, runs, keys] = await Promise.all([
       supabase.from('quizzes').select('*').eq('id', id).maybeSingle(),
       supabase.from('questions').select('*').eq('quiz_id', id).order('position'),
       supabase.from('poll_sessions').select('id', {count: 'exact', head: true}).eq('quiz_id', id),
+      supabase.from('answer_keys').select('question_id, correct, questions!inner(quiz_id)').eq('questions.quiz_id', id),
     ]);
-    const failed = [q, qs, runs].find(r => r.error);
+    const failed = [q, qs, runs, keys].find(r => r.error);
     if (failed?.error) return setError(failed.error.message);
     setQuiz(q.data);
     setQuestions(qs.data!);
+    setAnswers(new Map(keys.data!.map(k => [k.question_id, k.correct])));
     setLocked((runs.count ?? 0) > 0);
   }, [id]);
   useEffect(() => { if (user) void load(); }, [user, load]);
@@ -37,6 +43,19 @@ export default function QuizBuilder() {
     await load();
     return !error;
   };
+
+  // Save the question, then its answer key (no key = opinion poll, no points).
+  async function save(draft: Draft, questionId?: string) {
+    const {correct, ...row} = draft;
+    const saved = questionId
+      ? await supabase.from('questions').update(row).eq('id', questionId).select('id').single()
+      : await supabase.from('questions').insert({...row, quiz_id: id, position: nextPosition}).select('id').single();
+    if (saved.error) { setError(saved.error.message); return false; }
+    const qid = saved.data.id;
+    return run(correct === null
+      ? supabase.from('answer_keys').delete().eq('question_id', qid)
+      : supabase.from('answer_keys').upsert({question_id: qid, correct}));
+  }
 
   async function start() {
     const {data, error} = await supabase.rpc('start_session', {p_quiz: id});
@@ -65,14 +84,23 @@ export default function QuizBuilder() {
         {questions.map((q, n) => (
           <li key={q.id} className="question-card" style={{display: 'block'}}>
             {editing === q.id ? (
-              <QuestionForm initial={q} submitLabel="Save question" onCancel={() => setEditing(null)}
-                onSubmit={async (prompt, choices) => {
-                  if (await run(supabase.from('questions').update({prompt, choices}).eq('id', q.id))) setEditing(null);
-                }} />
+              <QuestionForm initial={q} initialCorrect={answers.get(q.id) ?? null} submitLabel="Save question"
+                onCancel={() => setEditing(null)}
+                onSubmit={async draft => { if (await save(draft, q.id)) setEditing(null); }} />
             ) : (
               <>
                 <strong>{n + 1}. {q.prompt}</strong>
-                <ol type="A">{q.choices.map((c, i) => <li key={i}>{c}</li>)}</ol>
+                <ol type="A">
+                  {q.choices.map((c, i) => (
+                    <li key={i} className={answers.get(q.id) === i ? 'right-answer' : undefined}>
+                      {c}{answers.get(q.id) === i && <> <span aria-hidden>✓</span><span className="sr-only">(correct answer)</span></>}
+                    </li>
+                  ))}
+                </ol>
+                <p className="muted small">
+                  {q.time_limit ? `${q.time_limit} seconds` : 'No time limit'}
+                  {' · '}{answers.has(q.id) ? 'Scored' : 'Opinion poll, no points'}
+                </p>
                 {!locked && (
                   <div className="row">
                     <button onClick={() => setEditing(q.id)}>Edit</button>
@@ -91,7 +119,7 @@ export default function QuizBuilder() {
         <section className="question-card">
           <h2>Add a question</h2>
           <QuestionForm key={questions.length} submitLabel="Add question"
-            onSubmit={(prompt, choices) => run(supabase.from('questions').insert({quiz_id: id, prompt, choices, position: nextPosition}))} />
+            onSubmit={draft => save(draft)} />
         </section>
       )}
 
@@ -105,20 +133,41 @@ export default function QuizBuilder() {
   );
 }
 
-function QuestionForm({initial, submitLabel, onSubmit, onCancel}: {
-  initial?: Question; submitLabel: string; onSubmit: (prompt: string, choices: string[]) => unknown; onCancel?: () => void;
+function QuestionForm({initial, initialCorrect = null, submitLabel, onSubmit, onCancel}: {
+  initial?: Question; initialCorrect?: number | null; submitLabel: string;
+  onSubmit: (draft: Draft) => unknown; onCancel?: () => void;
 }) {
   const [prompt, setPrompt] = useState(initial?.prompt ?? '');
   const [choices, setChoices] = useState(initial?.choices.join('\n') ?? '');
+  const [correct, setCorrect] = useState(initialCorrect === null ? '' : String(initialCorrect));
+  const [limit, setLimit] = useState(initial ? String(initial.time_limit ?? '') : '20');
   const parsed = parseChoices(choices);
   const valid = parsed.length >= 2 && parsed.length <= 6;
+  const answer = correct !== '' && +correct < parsed.length ? +correct : null;   // drops an answer whose line was deleted
   return (
-    <form className="stack" onSubmit={e => { e.preventDefault(); if (valid) void onSubmit(prompt.trim(), parsed); }}>
+    <form className="stack" onSubmit={e => {
+      e.preventDefault();
+      if (valid) void onSubmit({prompt: prompt.trim(), choices: parsed, correct: answer, time_limit: limit ? +limit : null});
+    }}>
       <label>Question<input value={prompt} onChange={e => setPrompt(e.target.value)} required maxLength={300} /></label>
       <label>Choices, one per line (2 to 6)
         <textarea rows={4} value={choices} onChange={e => setChoices(e.target.value)} required />
       </label>
       {!valid && choices.trim() && <p className="muted">{parsed.length < 2 ? 'Add at least 2 choices.' : 'Use 6 choices or fewer.'}</p>}
+      <div className="row">
+        <label>Correct answer
+          <select value={answer === null ? '' : String(answer)} onChange={e => setCorrect(e.target.value)}>
+            <option value="">None: opinion poll, no points</option>
+            {parsed.map((c, i) => <option key={i} value={i}>{'ABCDEF'[i]}. {c}</option>)}
+          </select>
+        </label>
+        <label>Time limit
+          <select value={limit} onChange={e => setLimit(e.target.value)}>
+            {TIME_LIMITS.map(t => <option key={t} value={t}>{t} seconds</option>)}
+            <option value="">No limit</option>
+          </select>
+        </label>
+      </div>
       <div className="row">
         <button className="primary" disabled={!valid}>{submitLabel}</button>
         {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
