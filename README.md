@@ -18,6 +18,14 @@ ITS 252 Web Development, Final Project 2. The host runs a multiple-choice quiz o
 | One vote per student per question | Primary key `(session_id, question_id, participant_id)` on `responses`, plus an RLS rule that only the current question of a live session accepts votes |
 | Past sessions and results are saved | Host home lists every session; ended sessions open as a results page |
 
+Stretch goals, added after the core was done (migration `002_timers_points.sql`):
+
+| Feature | How it works |
+| --- | --- |
+| **Timer** per question (10–60 s or none) | Countdown on the projector and every phone, synced to the database clock (`src/lib/use-countdown.ts`). The database refuses votes after the limit plus 2 seconds of grace. |
+| **Correct answers and points** | The builder marks the right choice, or none for an opinion poll. When time runs out, everyone has voted, or the host clicks **Show answer**, the right bar gets a ✓ and each phone shows "Correct!" or the answer. A right answer earns 500–1000 points, more for answering fast; it's a flat 1000 with no timer. |
+| **Podium** at the end | `leaderboard()` RPC; `src/components/Podium.tsx` shows 1st to 3rd on steps, then everyone else in order. Each phone shows its own place. |
+
 Choice colors match between the projector bars and the students' buttons.
 
 ## Schema
@@ -25,21 +33,24 @@ Choice colors match between the projector bars and the students' buttons.
 | Table | Key fields | Notes |
 | --- | --- | --- |
 | `quizzes` | id, owner_id, title | `owner_id` is a Supabase Auth user (the same accounts as Lanes). |
-| `questions` | id, quiz_id, prompt, choices (text[]), position | 2 to 6 choices. Locked once the quiz has been run, so saved results stay accurate. |
-| `poll_sessions` | id, quiz_id, host_id, code, status (lobby/live/ended), current_question_id, ended_at | Students subscribe to this row to follow the host. |
+| `questions` | id, quiz_id, prompt, choices (text[]), position, time_limit | 2 to 6 choices; time limit in seconds, or null for none. Locked once the quiz has been run, so saved results stay accurate. |
+| `answer_keys` | question_id, correct | The right choice. Its own table, so phones can't read it while voting. No row = opinion poll, no points. |
+| `poll_sessions` | id, quiz_id, host_id, code, status (lobby/live/ended), current_question_id, question_started_at, revealed, ended_at | Students subscribe to this row to follow the host. `revealed` = the answer is showing and voting is closed. |
 | `participants` | session_id, user_id, nickname | `user_id` is the student's anonymous sign-in. Nicknames are unique per session. |
-| `responses` | session_id, question_id, participant_id, choice | Primary key = one vote per student per question. |
+| `responses` | session_id, question_id, participant_id, choice, created_at, elapsed_ms | Primary key = one vote per student per question. A trigger stamps the time from the database clock, for points. |
 
 **Security (Row Level Security):**
 - Hosts see only their own quizzes and sessions.
 - Students can read only the question that is open right now, so they can't peek ahead.
 - Students see only their own row and their own votes.
+- Students can't read a correct answer until the host shows it, or set their own answer time.
+- Scores count only answers that have been shown, so the scoreboard never gives an answer away.
 - Anonymous students can't create quizzes.
 - The browser has only the public publishable key.
 
 ## Setup
 
-1. Use the same Supabase project as Lanes, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`.
+1. Use the same Supabase project as Lanes, or a new one. In **SQL Editor**, run `supabase/migrations/001_poll.sql`, then `002_timers_points.sql`.
 2. In **Authentication → Sign In / Providers**:
    - Turn on **Allow anonymous sign-ins**, for students.
    - Turn off **Confirm email**, so hosts can sign up without the free tier's email limit.
@@ -67,12 +78,18 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 - There's one vote per question, and only on the current question with a real choice.
 - Ended sessions refuse votes and joins.
 - Quizzes that have been run are locked.
+- Only the quiz owner sets answer keys, and phones can't read them before the reveal.
+- A student can't fake their answer time; votes after the timer or the reveal are refused.
+- Points: fast right answers score near 1000, answers at the buzzer 500, opinion polls 0, and the leaderboard ranks everyone.
 
 **The end-to-end test** is the two-laptop test with three browsers:
 - The host builds a quiz and starts a session.
 - Two students join with the code.
 - Both phones follow each question live, and each vote appears on the host's chart with no refresh.
+- When everyone has voted the answer shows by itself, with "Correct!" and points on each phone.
 - A refresh doesn't allow a second vote.
+- The host closes voting on an opinion poll, and late votes are refused.
+- The podium ranks both students at the end.
 - The saved results reopen from the host home page.
 
 ## How this was built
