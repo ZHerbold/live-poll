@@ -1,49 +1,99 @@
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --board: #23362f;       /* chalkboard green */
+  --board-dark: #1a2a24;
+  --board-line: #3d564c;
+  --chalk: #f3f1e8;       /* chalk white text */
+  --dust: #b5c2bb;        /* muted chalk */
+  --c0: #f2d06b;          /* yellow chalk: also the main action color */
+  --c1: #ef9ab5;          /* pink */
+  --c2: #8ec9ee;          /* blue */
+  --c3: #a6ddb5;          /* mint */
+  --c4: #f4b183;          /* orange */
+  --c5: #c7b3ee;          /* lilac */
+  --danger: #ff8f80;
+  --radius: 10px;
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--board); color: var(--chalk); font: 1.0625rem/1.5 var(--font-body), system-ui, sans-serif; }
+h1, h2, .brand, .code, .prompt, .bar-count { font-family: var(--font-display), var(--font-body), sans-serif; }
+h1 { font-size: 2rem; line-height: 1.15; margin: 1.5rem 0 1rem; }
+h2 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+a { color: var(--c2); }
 
-html {
-  height: 100%;
+button, input, textarea { font: inherit; color: inherit; }
+input, textarea {
+  width: 100%; padding: 0.625rem 0.75rem; color: var(--chalk);
+  background: var(--board-dark); border: 1px solid var(--board-line); border-radius: var(--radius);
 }
+button {
+  padding: 0.625rem 1rem; cursor: pointer; color: var(--chalk);
+  background: transparent; border: 1px solid var(--board-line); border-radius: var(--radius);
+}
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.primary { background: var(--c0); border-color: var(--c0); color: var(--board-dark); font-weight: 700; }
+.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--board-line)); }
+.link { background: none; border: 0; padding: 0; color: var(--c2); text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--c0); outline-offset: 2px; }
 
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
+.muted { color: var(--dust); }
+.spacer { flex: 1; }
+.stack { display: grid; gap: 1rem; }
+.stack label { display: grid; gap: 0.3rem; font-weight: 700; }
+.row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.notice { background: #3b2f1a; border: 1px solid #806a35; border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0; }
 
-body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+/* Narrow pages: join, sign-in, student play */
+.narrow, .auth { max-width: 26rem; margin: 0 auto; padding: 10vh 1.25rem 3rem; }
+.brand { font-weight: 800; font-size: 1.25rem; color: var(--chalk); text-decoration: none; }
+.narrow > .brand, .auth > .brand { font-size: 3rem; margin: 0 0 1.5rem; }
+.auth form { margin: 1.5rem 0 1rem; }
+.code-input { font-family: var(--font-display); font-size: 2rem; letter-spacing: 0.3em; text-transform: uppercase; text-align: center; }
 
-* {
-  box-sizing: border-box;
-  padding: 0;
-  margin: 0;
-}
+/* Host pages */
+.page { max-width: 52rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+.topbar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding-bottom: 0.75rem; border-bottom: 1px solid var(--board-line); }
+.list { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: 0.5rem; }
+.list li { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.75rem 1rem; background: var(--board-dark); border-radius: var(--radius); }
+.list .title { font-weight: 700; flex: 1; }
+.question-card { padding: 1rem; background: var(--board-dark); border-radius: var(--radius); }
+.question-card ol { margin: 0.5rem 0 0.75rem; padding-left: 1.25rem; }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+/* The live host screen is built for a projector. */
+.stage { min-height: 100dvh; display: flex; flex-direction: column; padding: 1.25rem clamp(1.25rem, 4vw, 3rem); }
+.stage .topbar { border: 0; }
+.join-hint { font-size: clamp(1.25rem, 2.5vw, 1.75rem); margin: 0; }
+/* The one loud element: the join code, readable from the back row. */
+.code { font-size: clamp(4rem, 14vw, 11rem); font-weight: 800; letter-spacing: 0.12em; line-height: 1; margin: 0.25rem 0 1.5rem; color: var(--c0); }
+.code.small { font-size: 1.75rem; margin: 0; }
+.prompt { font-size: clamp(1.75rem, 4vw, 3.25rem); line-height: 1.15; margin: 0.5rem 0 1.5rem; max-width: 30ch; }
+.nicknames { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
+.nicknames li { padding: 0.25rem 0.75rem; border: 1px dashed var(--board-line); border-radius: 999px; }
+.stage-foot { margin-top: auto; padding-top: 1.5rem; display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+.bars { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.875rem; max-width: 60rem; }
+.bar { display: grid; grid-template-columns: minmax(8rem, 16rem) 1fr 3.5rem; gap: 1rem; align-items: center; }
+.bar-label { font-weight: 700; font-size: 1.125rem; overflow-wrap: anywhere; }
+.bar-track { height: 2.25rem; background: var(--board-dark); border-radius: 6px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--bar); border-radius: 6px; transition: width 400ms ease-out; }
+.bar-count { font-size: 1.75rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.yours { color: var(--dust); font-weight: 400; }
+.chalk-0 { --bar: var(--c0); } .chalk-1 { --bar: var(--c1); } .chalk-2 { --bar: var(--c2); }
+.chalk-3 { --bar: var(--c3); } .chalk-4 { --bar: var(--c4); } .chalk-5 { --bar: var(--c5); }
+
+/* Student voting buttons share the bar colors, so the projector and phone match. */
+.choices { display: grid; gap: 0.75rem; list-style: none; padding: 0; margin: 0; }
+.choice {
+  width: 100%; min-height: 3.5rem; text-align: left; font-weight: 700; font-size: 1.125rem;
+  background: var(--board-dark); border: 2px solid var(--bar); border-left-width: 0.75rem;
 }
+.choice[aria-pressed='true'] { background: var(--bar); color: var(--board-dark); }
+.waiting { font-size: 1.5rem; }
+
+@media (max-width: 40rem) {
+  .bar { grid-template-columns: 1fr 2.5rem; }
+  .bar-track { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .bar-fill { transition: none; } }
