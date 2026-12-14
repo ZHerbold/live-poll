@@ -147,6 +147,9 @@ export default function HostSession() {
               </section>
             ))}
           </div>
+          <footer className="stage-foot">
+            <Link href="/host" className="button-link primary">Back to your quizzes</Link>
+          </footer>
         </>
       )}
 

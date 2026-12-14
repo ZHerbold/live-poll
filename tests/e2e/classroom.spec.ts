@@ -94,6 +94,12 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(host.getByRole('listitem', {name: /^(1st|2nd): (Sam|Kim), [\d,]+ points$/})).toHaveCount(2);
   await expect(sam.getByText(/You finished (1st|2nd) of 2 with [\d,]+ points/)).toBeVisible();
 
+  // Everyone has a way out: students back to the join page, the host back to their quizzes.
+  await kim.getByRole('link', {name: 'Join another quiz'}).click();
+  await expect(kim.getByLabel('Join code')).toBeVisible();
+  await host.getByRole('link', {name: 'Back to your quizzes'}).click();
+  await expect(host.getByRole('heading', {name: 'Your quizzes'})).toBeVisible();
+
   // Past sessions are saved: they're listed on the host home page and their results reopen.
   await host.goto('/host');
   await host.getByRole('link', {name: 'Results'}).first().click();

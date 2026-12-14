@@ -112,12 +112,15 @@ export default function Play() {
       )}
 
       {session.status === 'ended' && (
-        scored && mine ? (
-          <section aria-live="polite">
-            <p className="waiting">You finished <strong>{placeName(mine.place)}</strong> of {standings.length} with {mine.score.toLocaleString()} points.</p>
-            <Podium standings={standings.slice(0, 3)} />
-          </section>
-        ) : <p className="waiting">That’s the end. Thanks for voting!</p>
+        <>
+          {scored && mine ? (
+            <section aria-live="polite">
+              <p className="waiting">You finished <strong>{placeName(mine.place)}</strong> of {standings.length} with {mine.score.toLocaleString()} points.</p>
+              <Podium standings={standings.slice(0, 3)} />
+            </section>
+          ) : <p className="waiting">That’s the end. Thanks for voting!</p>}
+          <p><Link href="/" className="button-link primary">Join another quiz</Link></p>
+        </>
       )}
     </main>
   );

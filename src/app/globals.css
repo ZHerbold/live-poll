@@ -35,6 +35,7 @@ button {
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 .primary { background: var(--c0); border-color: var(--c0); color: var(--board-dark); font-weight: 700; }
 .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--board-line)); }
+.button-link { display: inline-block; padding: 0.625rem 1rem; border-radius: var(--radius); text-decoration: none; }
 .link { background: none; border: 0; padding: 0; color: var(--c2); text-decoration: underline; }
 :focus-visible { outline: 3px solid var(--c0); outline-offset: 2px; }
 
