@@ -130,11 +130,13 @@ test('host runs a quiz; students follow live and their votes appear live', async
   await expect(sam.getByRole('timer')).toBeVisible();
   await expect(host.getByRole('timer')).toBeVisible();
 
-  // Votes land on the host's chart live. One vote each: the other buttons lock.
+  // A scored question keeps the chart hidden until the answer is shown, so nobody copies the crowd;
+  // the count of who has voted still updates live. One vote each: the other buttons lock.
   await sam.getByRole('button', {name: 'Supabase'}).click();
-  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: 1 vote');
-  await expect(sam.getByText('Vote counted')).toBeVisible();
   await expect(host.getByText('1 of 2 voted')).toBeVisible();
+  await expect(bar(host, 'Supabase')).toHaveAccessibleName('Supabase: votes hidden');
+  await expect(host.locator('.bar-count')).toHaveText(['?', '?']);
+  await expect(sam.getByText('Vote counted')).toBeVisible();
   await shot(host, 'progress');
   // Projector mode: full screen with bigger type, and back.
   await host.getByRole('button', {name: 'Full screen'}).click();

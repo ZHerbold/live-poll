@@ -264,7 +264,7 @@ export default function HostSession() {
           {current.kind === 'open'
             ? openCloud(current)
             : <Bars choices={current.choices} counts={tally(votes, current.id, current.choices.length)}
-                correct={session.revealed ? answer : null} />}
+                correct={session.revealed ? answer : null} hidden={answer !== null && !session.revealed} />}
           <div className="answer-progress">
             <span className="bar-track" aria-hidden>
               <span className="bar-fill" style={{'--fill': people.length ? Math.min(1, voted / people.length) : 0} as React.CSSProperties} />

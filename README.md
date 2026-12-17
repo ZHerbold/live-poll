@@ -61,6 +61,7 @@ Look and feel, cards 30–44 on the board (no database changes):
 | **Rank arrows** | The leaderboard opens in the previous order, then rows glide to their new places with ▲/▼ showing who moved. Earlier places are kept in the host's browser. |
 | **Livelier lobby** | New nicknames pop in with a wobble, and the rest glide aside when someone is removed. Phones show breathing dots while waiting. |
 | **Chalk texture** | A faint grain and eraser smudges on the board, and ragged chalk ends on the bars. Drawn once; never animated. |
+| **Hidden results on scored questions** | While a question with a right answer is open, the projector's bars stay empty with "?" counts, so students can't copy the crowd; "X of Y voted" still updates live. When everyone has voted, time runs out, or the host clicks **Show answer**, the bars slide out to their real lengths. Opinion polls and word clouds stay live. |
 | **Whiteboard theme** | **Whiteboard** on the projector switches to a light board with darker marker colors, for bright rooms. Saved on that device, applied before the page first paints, and crossfades when switched. |
 
 ## Schema
@@ -126,7 +127,7 @@ BASE_URL=https://its252-live-poll.vercel.app npm run test:e2e     # the same tes
 **The end-to-end test** is the two-laptop test with three browsers:
 - The host builds a quiz (trying the True / False button, and uploading a picture to Storage) and starts a session.
 - Two students join with the code. A third joins and the host removes them: their phone leaves, and rejoining is refused.
-- Both phones follow each question live, and each vote appears on the host's chart with no refresh.
+- Both phones follow each question live, and each vote appears on the host's chart with no refresh (on a scored question, as a hidden "?" until the answer is shown).
 - The question's picture loads on the projector and on a phone.
 - The progress bar reads "1 of 2 voted", and full-screen mode turns on and off.
 - When everyone has voted the answer shows by itself, with "Correct!" and points on each phone.

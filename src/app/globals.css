@@ -283,6 +283,9 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 @keyframes breathe { 0%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-0.15em); } }
 @media (prefers-reduced-motion: reduce) { .dots span { animation-name: fade-pulse; } @keyframes fade-pulse { 40% { opacity: 1; } 0%, 100% { opacity: 0.3; } } }
 
+/* Scored question still open: bars stay empty, counts are a quiet "?". */
+.bar-hidden { color: var(--dust); opacity: 0.6; }
+
 /* Answer shown: the right bar keeps its color, the rest fade back into the board. */
 .bars.answered .bar:not(.is-correct) { opacity: 0.4; }
 .bar.is-correct .bar-label { color: var(--c3); }
