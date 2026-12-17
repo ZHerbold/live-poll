@@ -1,6 +1,8 @@
 import type {Metadata} from 'next';
+import {Suspense} from 'react';
 import {Atkinson_Hyperlegible, Bricolage_Grotesque} from 'next/font/google';
 import './globals.css';
+import {SiteSwitch} from '@/components/SiteSwitch';
 
 const body = Atkinson_Hyperlegible({variable: '--font-body', subsets: ['latin'], weight: ['400', '700']});
 const display = Bricolage_Grotesque({variable: '--font-display', subsets: ['latin']});
@@ -17,7 +19,7 @@ export default function RootLayout({children}: LayoutProps<'/'>) {
       <head>
         <script dangerouslySetInnerHTML={{__html: `if(localStorage.getItem('poll-theme')==='light')document.documentElement.dataset.theme='light'`}} />
       </head>
-      <body>{children}</body>
+      <body>{children}<Suspense><SiteSwitch /></Suspense></body>
     </html>
   );
 }

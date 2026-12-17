@@ -355,3 +355,17 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .cloud-word:hover { text-decoration: line-through 0.08em; opacity: 0.75; }
 .cloud-word:focus-visible { outline: 3px solid var(--c0); outline-offset: 3px; }
 .cloud-tools { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; font-size: 0.9375rem; }
+
+/* Site switcher: a scrap of cork with a walnut edge, linking to Corkboard. Same in both themes on purpose. */
+.site-switch {
+  position: fixed; right: 1rem; bottom: 1rem; z-index: 8;
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 0.875rem; border-radius: 3px;
+  background: radial-gradient(ellipse at 30% 20%, #cda577, #c49a6c 60%, #a77b4f); color: #2a2118;
+  border: 2px solid #4e3220; font-weight: 700; font-size: 0.9375rem; text-decoration: none;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.25), 0 6px 12px -4px rgb(0 0 0 / 0.45); rotate: -1.5deg;
+  transition: transform 180ms var(--ease-out);
+}
+.site-switch:hover { transform: translateY(-2px) rotate(1.5deg); }
+.site-switch-mark { font-size: 0.875rem; }
+@media (prefers-reduced-motion: reduce) { .site-switch { transition: none; } }
